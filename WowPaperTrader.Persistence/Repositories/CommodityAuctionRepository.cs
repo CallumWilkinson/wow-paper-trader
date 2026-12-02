@@ -1,116 +1,169 @@
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot;
-using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.WowApiResult;
-using WowPaperTrader.Persistence.EntityMappers;
+using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggregates;
+using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggregates.AggregateResult;
+
 
 namespace WowPaperTrader.Persistence.Repositories;
 
-public class CommodityAuctionRepository : ICommodityAuctionRepository
+public class CommodityAuctionRepository(
+    ApplicationDbContext dbContext,
+    ILogger<CommodityAuctionRepository> logger)
+    : ICommodityAuctionRepository
 {
-    public readonly ApplicationDbContext _dbContext;
-    public readonly ILogger<CommodityAuctionRepository> _logger;
-
-    public CommodityAuctionRepository(
-        ApplicationDbContext dbContext,
-        ILogger<CommodityAuctionRepository> logger
-    )
-    {
-        _dbContext = dbContext;
-        _logger = logger;
-    }
 
     public async Task<IngestionRun> CreateIngestionRunAsync(CancellationToken cancellationToken)
     {
         var run = new IngestionRun();
-        _dbContext.IngestionRuns.Add(run);
-        await _dbContext.SaveChangesAsync(cancellationToken);
+        dbContext.IngestionRuns.Add(run);
+        await dbContext.SaveChangesAsync(cancellationToken);
 
         return run;
     }
 
-    public async Task SaveSnapshotAsync(IngestionRun run, WowApiResult<AuctionSnapshot> wowApiResult,
-        CancellationToken cancellationToken)
+    public async Task SaveMarketSnapshotAsync(
+        IngestionRun run,
+        IReadOnlyList<CommodityAggregate> aggregates,
+        CancellationToken cancellationToken,
+        DateTime observedAtUtc,
+        DateTime fetchedAtUtc,
+        string apiEndpoint)
     {
-        var cancellationRegistration =
-            cancellationToken.Register(() =>
-            {
-                Console.Error.WriteLine(
-                    "You have cancelled the program in the middle of an Ingestion Run. " +
-                    "You may have to wait up to 10 minutes for graceful shutdown."
-                );
-            });
+        var marketId = await GetUsCommodityMarketIdAsync(cancellationToken);
 
-        try
+        if (await SkipIfSnapshotExistsAsync(run, marketId, observedAtUtc, cancellationToken))
         {
-            await RunCommodityAuctionSnapshotDatabaseTransaction(run, wowApiResult, cancellationToken);
-
-            _logger.LogInformation("All Auctions have been recorded in the database successfully!");
+            return;
         }
 
-        catch (Exception ex)
-        {
-            await MarkRunFailedAsync(run, ex);
-            throw;
-        }
-
-        finally
-        {
-            if (cancellationToken.IsCancellationRequested) await MarkRunCancelledAsync(run);
-
-            cancellationRegistration.Dispose();
-        }
+        var marketSnapshot = CreateMarketSnapshot(run, marketId, aggregates, observedAtUtc, fetchedAtUtc, apiEndpoint, cancellationToken);
+        
+        var startingAdd = DateTime.UtcNow;
+        
+        logger.LogInformation("Adding to DbContext at {Time}", startingAdd);
+        
+        dbContext.MarketSnapshots.Add(marketSnapshot);
+        
+        logger.LogInformation("DbContext Add took {Seconds} Seconds",
+            (DateTime.UtcNow - startingAdd).TotalSeconds);
+        
+        run.TransitionTo(IngestionRunStatus.Finished, DateTime.UtcNow);
+        
+        var startingSaveToDb = DateTime.UtcNow;
+        
+        logger.LogInformation("Starting SQL Write at {Time}", startingSaveToDb);
+        
+        await dbContext.SaveChangesAsync(cancellationToken);
+        
+        logger.LogInformation("SQL Write took {Seconds} Seconds",
+            (DateTime.UtcNow - startingSaveToDb).TotalSeconds);
+        
+        logger.LogInformation(
+            "Saved market observation for {ObservedAtUtc} with {Count} item aggregates.",
+            observedAtUtc,
+            aggregates.Count);
+        
     }
-
-    private async Task RunCommodityAuctionSnapshotDatabaseTransaction(IngestionRun run,
-        WowApiResult<AuctionSnapshot> wowApiResult, CancellationToken cancellationToken)
+    
+    public async Task MarkRunFailedAsync(IngestionRun run, Exception exception)
     {
-        await using var transaction = await _dbContext.Database.BeginTransactionAsync(cancellationToken);
-
-        try
+        
+        var persistedRun = await ReloadRunAsync(run);
+        
+        if (persistedRun.Status == IngestionRunStatus.Finished)
         {
-            var snapshotEntity = CommodityAuctionSnapshotMapper.MapToEntity(wowApiResult, run.Id);
-
-            var startingAdd = DateTime.UtcNow;
-            _logger.LogInformation("Adding to DbContext at {Time}", startingAdd);
-            _dbContext.CommodityAuctionSnapshots.Add(snapshotEntity);
-            _logger.LogInformation("DbContext Add took {Seconds} Seconds",
-                (DateTime.UtcNow - startingAdd).TotalSeconds);
-
-            var startingSaveToDb = DateTime.UtcNow;
-            _logger.LogInformation("Starting SQL Write at {Time}", startingSaveToDb);
-            await _dbContext.SaveChangesAsync(cancellationToken);
-            _logger.LogInformation("SQL Write took {Seconds} Seconds",
-                (DateTime.UtcNow - startingSaveToDb).TotalSeconds);
-
-            run.TransitionTo(IngestionRunStatus.Finished, DateTime.UtcNow);
-            await _dbContext.SaveChangesAsync(cancellationToken);
-
-            await transaction.CommitAsync(cancellationToken);
+            return;
         }
-        catch (Exception)
-        {
-            await transaction.RollbackAsync(CancellationToken.None);
-            _dbContext.ChangeTracker.Clear();
 
-            throw;
-        }
-    }
-
-    private async Task MarkRunFailedAsync(IngestionRun run, Exception exception)
-    {
-        _dbContext.IngestionRuns.Attach(run);
         run.MarkFailed(exception, DateTime.UtcNow);
 
-        await _dbContext.SaveChangesAsync(CancellationToken.None);
-        _logger.LogError(exception, "Ingesion Run Failed. IngestionRunId={RunId}", run.Id);
+        await dbContext.SaveChangesAsync(CancellationToken.None);
+        logger.LogError(exception, "Ingestion Run Failed. IngestionRunId={RunId}", run.Id);
     }
 
-    private async Task MarkRunCancelledAsync(IngestionRun run)
+    public async Task MarkRunCancelledAsync(IngestionRun run)
     {
-        _dbContext.IngestionRuns.Attach(run);
+        var persistedRun = await ReloadRunAsync(run);
+        
+        if (persistedRun.Status == IngestionRunStatus.Finished)
+        {
+            return;
+        }
+        
         run.TransitionTo(IngestionRunStatus.Cancelled, DateTime.UtcNow);
 
-        await _dbContext.SaveChangesAsync(CancellationToken.None);
-        _logger.LogError("Ingestion Run Cancelled. RunId={RunId}", run.Id);
+        await dbContext.SaveChangesAsync(CancellationToken.None);
+        logger.LogError("Ingestion Run Cancelled. RunId={RunId}", run.Id);
     }
+    
+
+    private Task<long> GetUsCommodityMarketIdAsync(CancellationToken cancellationToken)
+    {
+        return dbContext.Markets
+            .Where(market => market.Region == "US" && market.MarketType == MarketType.Commodity)
+            .Select(market => market.Id)
+            .SingleAsync(cancellationToken);
+    }
+
+    private static MarketSnapshot CreateMarketSnapshot(
+        IngestionRun run,
+        long marketId,
+        IReadOnlyList<CommodityAggregate> aggregates,
+        DateTime observedAtUtc,
+        DateTime fetchedAtUtc,
+        string apiEndpoint,
+        CancellationToken cancellationToken)
+    {
+        var snapshot = new MarketSnapshot(marketId, fetchedAtUtc, observedAtUtc, run.Id, apiEndpoint);
+
+        cancellationToken.ThrowIfCancellationRequested();
+            
+        foreach (var aggregate in aggregates)
+        {
+            var itemSnapshot = ItemMarketSnapshot.FromAggregate(marketId, observedAtUtc, aggregate);
+            
+            snapshot.ItemMarketSnapshots.Add(itemSnapshot);
+        }
+
+        return snapshot;
+    }
+    
+    private async Task<bool> SkipIfSnapshotExistsAsync(
+        IngestionRun run,
+        long marketId,
+        DateTime observedAtUtc,
+        CancellationToken cancellationToken)
+    {
+        var snapshotAlreadyExists = await dbContext.MarketSnapshots.AnyAsync(
+            snapshot =>
+                snapshot.MarketId == marketId &&
+                snapshot.ObservedAtUtc == observedAtUtc,
+            cancellationToken);
+
+        if (!snapshotAlreadyExists)
+        {
+            return false;
+        }
+
+        run.TransitionTo(IngestionRunStatus.Finished, DateTime.UtcNow);
+        
+        await dbContext.SaveChangesAsync(cancellationToken);
+
+        logger.LogInformation(
+            "Skipped market observation for {ObservedAtUtc} because it already exists.",
+            observedAtUtc);
+
+        return true;
+    }
+    
+    private Task<IngestionRun> ReloadRunAsync(IngestionRun run)
+    {
+        dbContext.ChangeTracker.Clear();
+        
+        return dbContext.IngestionRuns.SingleAsync(
+            existingRun => existingRun.Id == run.Id, CancellationToken.None);
+    }
+
+    
 }

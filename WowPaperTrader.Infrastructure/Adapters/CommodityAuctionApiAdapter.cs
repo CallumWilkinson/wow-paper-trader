@@ -32,10 +32,16 @@ public sealed class CommodityAuctionApiAdapter : ICommodityAuctionApiAdapter
 
         var resultWithDto = await _auctionClient.GetCommodityAuctionsAsync(accessToken, cancellationToken);
 
-        var auctionsCount = resultWithDto.Payload.CommodityAuctions.Count;
-        _logger.LogInformation("Total Auctions Received: {Count}", auctionsCount);
+        var auctions = resultWithDto.Payload.CommodityAuctions;
 
-        var resultWithAuctionSnapshot = WowApiResultMapper.MapToContract(resultWithDto);
+        if (auctions is null || auctions.Count == 0)
+            throw new InvalidDataException("Commodity auction response contains no auctions");
+        if (auctions.Any(auction => auction is null || auction.Item is null))
+            throw new InvalidDataException("Commodity auction response contains an invalid auction");
+        
+        _logger.LogInformation("Total Auctions Received: {Count}", auctions.Count);
+
+    var resultWithAuctionSnapshot = WowApiResultMapper.MapToContract(resultWithDto);
 
         return resultWithAuctionSnapshot;
     }

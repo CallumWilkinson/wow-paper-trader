@@ -55,7 +55,7 @@ public class ItemMarketSnapshot( long marketId, long itemId, long variantKey, Da
     //Navigation property
     public MarketSnapshot MarketSnapshot { get; private set; } = null;
 
-    private ItemMarketSnapshot FromAggregate(
+    public static ItemMarketSnapshot FromAggregate(
         long marketId,
         DateTime observedAtUtc,
         CommodityAggregate aggregate)

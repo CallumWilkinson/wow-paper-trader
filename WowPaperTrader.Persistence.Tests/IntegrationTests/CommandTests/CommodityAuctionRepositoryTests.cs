@@ -1,70 +1,167 @@
-using FluentAssertions;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
-using WowPaperTrader.Persistence.Repositories;
+using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot;
+using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggregates.AggregateResult;
 using WowPaperTrader.Persistence.Tests.TestBases;
 using WowPaperTrader.Persistence.Tests.TestFixtures;
 using WowPaperTrader.Persistence.Tests.TestHelpers;
+using WowPaperTrader.Persistence.Tests.Assertions;
 
 namespace WowPaperTrader.Persistence.Tests.IntegrationTests.CommandTests;
 
-public sealed class CommodityAuctionRepositoryTests(PostgreSqlIntegrationTestDbFixture db) : PostgreSqlIntegrationTestBase(db)
+public sealed class CommodityAuctionRepositoryTests(PostgreSqlIntegrationTestDbFixture db) : MarketSnapshotIntegrationTestBase(db)
 {
-
-
     [Fact]
-    public async Task SaveSnapshotAsync_ShouldSaveAuctionRows_ToATestDatabase_UsingFakeApiResult()
+    public async Task GivenTwoCommodityAggregates_WhenSavingSnapshot_ThenBothAggregatesArePersisted()
     {
         //arrange
-        await using var arrangeDbContext = db.CreateDbContext();
+        await GivenUsCommodityMarketExistsAsync();
+        
+        var observedAtUtc = new DateTime(2026,12,2,4,0,0, DateTimeKind.Utc);
 
-        var logger = NullLogger<CommodityAuctionRepository>.Instance;
+        var fetchedAtUtc = observedAtUtc.AddMinutes(12);
 
-        var repo = new CommodityAuctionRepository(arrangeDbContext, logger);
-
-        var run = await repo.CreateIngestionRunAsync(CancellationToken.None);
-
-        var result = WowApiResultFactory.Create();
+        CommodityAggregate[] aggregates =
+        [
+            new (
+                ItemId: 2770,
+                VariantKey: 0,
+                MinimumUnitPrice: 50,
+                TotalQuantity: 10,
+                ListingCount: 1),
+            new(
+                ItemId: 1234,
+                VariantKey: 0,
+                MinimumUnitPrice: 999,
+                TotalQuantity: 20,
+                ListingCount: 3)
+        ];
 
         //act
-        await repo.SaveSnapshotAsync(run, result, CancellationToken.None);
-
+        var runId = SaveSnapshotAsync(observedAtUtc, fetchedAtUtc, aggregates);
+        
         //assert
-        await using var assertDbContext = db.CreateDbContext();
+        var expected = new SnapshotState(
+            Runs:
+            [
+                new SavedRun(await runId, IngestionRunStatus.Finished)
+            ],
+            MarketSnapshots:
+            [
+                new SavedMarketSnapshot(
+                    UsCommodityMarketId,
+                    await runId,
+                    observedAtUtc,
+                    fetchedAtUtc,
+                    ApiEndpoint)
+            ],
+            ItemSnapshots:
+            [
+                new SavedItemSnapshot(
+                    MarketId: UsCommodityMarketId,
+                    ObservedAtUtc: observedAtUtc,
+                    ItemId: 2770,
+                    VariantKey: 0,
+                    MinimumUnitPrice: 50,
+                    TotalQuantity: 10,
+                    ListingCount: 1),
+                new SavedItemSnapshot(
+                    MarketId: UsCommodityMarketId,
+                    ObservedAtUtc: observedAtUtc,
+                    ItemId: 1234,
+                    VariantKey: 0,
+                    MinimumUnitPrice: 999,
+                    TotalQuantity: 20,
+                    ListingCount: 3)
+            ]);
 
-        var savedIngestionRuns = await assertDbContext.IngestionRuns.ToListAsync();
-        savedIngestionRuns.Should().ContainSingle();
+        var actual = await GetSnapshotStateAsync();
+        
+        actual.Should().Match(expected);
 
-        var savedSnapshots = await assertDbContext.CommodityAuctionSnapshots.ToListAsync();
-        savedSnapshots.Should().ContainSingle();
+    }
+    
+    [Fact]
+    public async Task GivenAnExistingSnapshot_WhenSavingForTheNextHour_ThenBothHoursOfItemHistoryArePreserved()
+    {
+        // Given
+        await GivenUsCommodityMarketExistsAsync();
 
-        var singleSavedSnapshot = savedSnapshots.Single();
-        singleSavedSnapshot.IngestionRunId.Should().Be(run.Id);
+        var firstHourUtc = new DateTime(
+            2026, 11, 19, 4, 0, 0, DateTimeKind.Utc);
 
-        //use Select() to avoid testing EF navigation properties
-        var savedAuctionRows = await assertDbContext.CommodityAuctions
-            .Select(a => new
-            {
-                a.CommodityAuctionSnapshotId,
-                a.ItemId,
-                a.Quantity,
-                a.UnitPrice,
-                a.TimeLeft
-            })
-            .ToListAsync();
+        var secondHourUtc = firstHourUtc.AddHours(1);
 
-        var expectedAuctionRows = result.Payload.Auctions
-            .Select(a => new
-            {
-                CommodityAuctionSnapshotId = singleSavedSnapshot.Id,
-                a.ItemId,
-                a.Quantity,
-                a.UnitPrice,
-                a.TimeLeft
-            })
-            .ToList();
+        var firstFetchUtc = firstHourUtc.AddMinutes(12);
+        var secondFetchUtc = secondHourUtc.AddMinutes(12);
 
-        savedAuctionRows.Should().NotBeNull();
-        savedAuctionRows.Should().BeEquivalentTo(expectedAuctionRows);
+        var firstRunId = await SaveSnapshotAsync(
+            firstHourUtc,
+            firstFetchUtc,
+            [
+                new CommodityAggregate(
+                    ItemId: 2770,
+                    VariantKey: 0,
+                    MinimumUnitPrice: 50,
+                    TotalQuantity: 10,
+                    ListingCount: 1)
+            ]);
+
+        // When
+        var secondRunId = await SaveSnapshotAsync(
+            secondHourUtc,
+            secondFetchUtc,
+            [
+                new CommodityAggregate(
+                    ItemId: 2770,
+                    VariantKey: 0,
+                    MinimumUnitPrice: 80,
+                    TotalQuantity: 15,
+                    ListingCount: 2)
+            ]);
+
+        // Then
+        var expected = new SnapshotState(
+            Runs:
+            [
+                new SavedRun(firstRunId, IngestionRunStatus.Finished),
+                new SavedRun(secondRunId, IngestionRunStatus.Finished)
+            ],
+            MarketSnapshots:
+            [
+                new SavedMarketSnapshot(
+                    UsCommodityMarketId,
+                    firstRunId,
+                    firstHourUtc,
+                    firstFetchUtc,
+                    ApiEndpoint),
+                new SavedMarketSnapshot(
+                    UsCommodityMarketId,
+                    secondRunId,
+                    secondHourUtc,
+                    secondFetchUtc,
+                    ApiEndpoint)
+            ],
+            ItemSnapshots:
+            [
+                new SavedItemSnapshot(
+                    MarketId: UsCommodityMarketId,
+                    ObservedAtUtc: firstHourUtc,
+                    ItemId: 2770,
+                    VariantKey: 0,
+                    MinimumUnitPrice: 50,
+                    TotalQuantity: 10,
+                    ListingCount: 1),
+                new SavedItemSnapshot(
+                    MarketId: UsCommodityMarketId,
+                    ItemId: 2770,
+                    ObservedAtUtc: secondHourUtc,
+                    VariantKey: 0,
+                    MinimumUnitPrice: 80,
+                    TotalQuantity: 15,
+                    ListingCount: 2)
+            ]);
+
+        var actual = await GetSnapshotStateAsync();
+
+        actual.Should().Match(expected);
     }
 }
