@@ -1,41 +1,33 @@
-using Microsoft.Extensions.Logging.Abstractions;
-using WowPaperTrader.Persistence.Repositories;
+using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot;
+using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.WowApiResult;
+using WowPaperTrader.Persistence.EntityMappers;
 
 namespace WowPaperTrader.Persistence.Tests.TestHelpers;
 
+// Temporary fixture for read services that still query the legacy raw auction tables.
 public static class CommodityAuctionSnapshotTestFactory
 {
-    public static async Task AddOlderSnapshotToDbAsync(ApplicationDbContext arrangeDbContext, DateTime olderTime)
+    public static Task AddOlderSnapshotToDbAsync(ApplicationDbContext arrangeDbContext, DateTime olderTime)
     {
-        var logger = NullLogger<CommodityAuctionRepository>.Instance;
-
-        var repo = new CommodityAuctionRepository(arrangeDbContext, logger);
-
-        var olderRun = await repo.CreateIngestionRunAsync(CancellationToken.None);
-
-        var result = WowApiResultFactory.CreateOlderApiResult(olderTime);
-
-        await repo.SaveSnapshotAsync(
-            olderRun,
-            result,
-            CancellationToken.None
-        );
+        return SaveLegacySnapshotAsync(arrangeDbContext, WowApiResultFactory.CreateOlderApiResult(olderTime));
     }
 
-    public static async Task AddNewerSnapshotToDbAsync(ApplicationDbContext arrangeDbContext, DateTime newerTime)
+    public static Task AddNewerSnapshotToDbAsync(ApplicationDbContext arrangeDbContext, DateTime newerTime)
     {
-        var logger = NullLogger<CommodityAuctionRepository>.Instance;
+        return SaveLegacySnapshotAsync(arrangeDbContext, WowApiResultFactory.CreateNewerApiResult(newerTime));
+    }
 
-        var repo = new CommodityAuctionRepository(arrangeDbContext, logger);
+    private static async Task SaveLegacySnapshotAsync(
+        ApplicationDbContext dbContext,
+        WowApiResult<AuctionSnapshot> result)
+    {
+        var run = new IngestionRun();
+        run.TransitionTo(IngestionRunStatus.Finished, DateTime.UtcNow);
+        dbContext.IngestionRuns.Add(run);
+        await dbContext.SaveChangesAsync();
 
-        var newerRun = await repo.CreateIngestionRunAsync(CancellationToken.None);
-
-        var result = WowApiResultFactory.CreateNewerApiResult(newerTime);
-
-        await repo.SaveSnapshotAsync(
-            newerRun,
-            result,
-            CancellationToken.None
-        );
+        var snapshot = CommodityAuctionSnapshotMapper.MapToEntity(result, run.Id);
+        dbContext.CommodityAuctionSnapshots.Add(snapshot);
+        await dbContext.SaveChangesAsync();
     }
 }
