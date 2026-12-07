@@ -1,863 +1,297 @@
-# AGENTS.md
+AGENTS.md
 
-## Project context
+## 1. Purpose and priorities
 
-This repository is **WowPaperTrader**, a World of Warcraft auction house analysis project built by Callum.
+WowPaperTrader is a portfolio-quality World of Warcraft Retail auction analytics application and the foundation for a future paper-trading system. It ingests Blizzard commodity auction data, enriches item metadata, persists market observations in PostgreSQL, and exposes searchable item pricing and historical market data through a .NET API and React frontend.
 
-The goal is to build a portfolio-quality full-stack application that ingests World of Warcraft auction data, stores pricing history, and exposes searchable item pricing through a .NET backend and a React frontend.
+The maintainer is learning software engineering and must be able to understand, review, explain and maintain every change independently. Do not optimise for the amount of code written.
 
-The project demonstrates:
+Priorities, in order:
 
-- C# and .NET backend development
-- Layered architecture
-- CQRS-style read and write separation
-- SQL Server persistence
-- EF Core write-side persistence
-- Dapper read-side queries
-- Background data ingestion
-- External API integration with Blizzard APIs
-- TypeScript React frontend development
-- Charting and pricing UI
-- Testing and maintainable engineering practices
+1. Correct behaviour, data integrity and security.
+2. Readability, simplicity and maintainability before performance.
+3. Small, cohesive, reviewable changes that respect the existing architecture.
+4. Meaningful behavioural tests and reliable verification.
+5. Performance improvements when justified by an actual requirement or evidence.
 
-This is not a throwaway demo. Treat it as a serious portfolio project where code quality, architecture, naming, tests, and commit boundaries matter.
+Prefer the simplest correct implementation. Do not introduce speculative features, unnecessary abstractions or architectural patterns merely because they are considered best practice elsewhere.
 
-## Current project priorities
+## 2. Working with the maintainer
 
-Prioritize in this order:
+### Understand the request before acting
 
-1. Keep the application working
-2. Make the smallest useful change
-3. Preserve the existing architecture
-4. Keep backend logic testable and covered by useful tests
-5. Keep frontend code readable and easy to reason about
-6. Avoid unnecessary rewrites
-7. Avoid overengineering beyond the current feature
+- Treat requests to inspect, explain, brainstorm, compare, review or plan as read-only unless implementation is explicitly requested. Do not edit files, stage changes or modify the environment during a read-only task.
+- Read relevant local files and trace their callers, dependencies, tests and configuration before proposing or implementing changes. Do not assume the current checkout matches GitHub, the README or previous discussions.
+- For a non-trivial implementation, identify the intended behaviour, affected files or layers, proposed approach, tests and any risks before editing. If a plan has already been supplied or approved, implement it rather than silently replacing it.
+- If a materially ambiguous requirement or architectural decision would lead to substantially different implementations, ask a focused question before choosing. Make ordinary low-risk implementation decisions independently and disclose significant assumptions.
+- Challenge questionable designs constructively. Explain the concrete problem and the simplest alternative rather than blindly following a flawed approach.
 
-Do not optimize for cleverness, premature abstraction, large rewrites, or speculative future features.
+### Implement within the agreed scope
 
-The project is primarily for learning and job readiness, so prefer decisions that make the code easier to explain in an interview.
+- Make one logical change or explicitly approved implementation slice at a time. Complete the agreed scope, including relevant tests and wiring. Do not stop halfway through a coherent change just because it spans several layers.
+- For large unapproved changes, propose reviewable stages and obtain agreement before proceeding. Do not advance into a separate feature or refactor without permission.
+- Avoid unrelated cleanup, renaming, formatting churn, dependency upgrades and speculative improvements.
+- Preserve existing behaviour unless the task explicitly changes it. Do not remove functionality or test coverage simply to make a refactor easier.
+- If the agreed plan proves incorrect, explain the blocker and request approval for material deviations. Small corrections necessary to complete the agreed implementation are acceptable; report them.
+- Prefer complete, working implementations rather than placeholders, TODO-only implementations or code that requires the maintainer to infer missing pieces.
 
-## Tech stack
+### Explain changes for learning and review
 
-Use the existing project stack.
+Explain what changed, why it was necessary, and how it fits into the existing flow. Use plain language and concrete examples from the actual code. Reference file paths, classes and methods when helpful. Distinguish verified facts from assumptions and recommendations. Explain unfamiliar concepts before relying on them. Avoid jargon without explanation, superficial praise and em dashes.
 
-Backend:
+For a factual claim about a library, framework or standard that needs external verification, use authoritative sources such as official documentation or original specifications. Check the versions used by this repository. Never invent references, links or API behaviour. If verification is unavailable, state the limitation.
 
-- C#
-- .NET
-- ASP.NET Core Web API
-- Entity Framework Core
-- Dapper
-- SQL Server
-- xUnit
-- FluentAssertions
+## 3. Repository and technology
 
-Frontend:
+The local checkout is the source of truth. Inspect project references, package manifests, migrations, existing configuration and tests when the exact state matters. README.md and Requirements.md are useful context but may lag an active refactor. Requirements.md is not permission to implement future features.
 
-- React
-- TypeScript
-- Vite
-- Material UI
-- Axios
-- React Query
-- React Query DevTools
-- Recharts, where charting is needed
+| Project / directory | Responsibility |
+| --- | --- |
+| `WowPaperTrader.Api` | ASP.NET Core HTTP endpoints, request validation, status codes, DI and health checks. |
+| `WowPaperTrader.Application` | CQRS-style use cases, commands, queries, handlers, contracts, application-owned entities and models, and business calculations. |
+| `WowPaperTrader.Infrastructure` | Battle.net authentication, Blizzard HTTP clients, external DTOs and adapter mapping. |
+| `WowPaperTrader.Persistence` | EF Core DbContext, entity configuration, migrations, write repositories, Dapper read services and database-specific operations. |
+| `WowPaperTrader.Ingestor` | One-shot CLI composition root and execution of auction and metadata ingestion jobs. |
+| `WowPaperTrader.Application.Tests` | Application behaviour and calculation tests. |
+| `WowPaperTrader.Persistence.Tests` | Real PostgreSQL repository, read service and schema integration tests. |
+| `WowPaperTrader.Frontend` | React/TypeScript/Vite frontend. |
+| `docker/`, `compose*.yml`, `scripts/`, `.github/workflows/` | Local containers, database roles, migrations, ingestion scheduling, CI/CD and deployment. |
 
-General:
+Use the existing stack: C# 14 / .NET 10, ASP.NET Core, EF Core, Npgsql, PostgreSQL 18, Dapper, xUnit, Awesome Assertions, Testcontainers and Respawn. The frontend uses React, TypeScript, Vite, Material UI, TanStack React Query, Axios and Recharts. Use actual checked-in package versions, not assumed latest versions. Do not add or upgrade packages without a clear requirement and approval when the dependency change is material.
 
-- Use PowerShell command syntax whenever suggesting terminal commands
-- Do not use Bash commands
-- Use the existing solution and project structure
-- Do not introduce new libraries unless there is a clear reason and Callum agrees
+Some legacy tests may still use FluentAssertions. Use Awesome Assertions for new and refactored C# tests. Do not convert unrelated tests or remove legacy package references without checking their remaining usages.
 
-Example commands:
+## 4. Architecture
 
-```powershell
-dotnet test
-npm run build
-npm run dev
-```
+Preserve the existing layered architecture and CQRS-style separation. Do not introduce a new Domain project, mediator framework, generic repository, unit-of-work wrapper, event bus or other architectural machinery without an actual requirement.
 
-Do not use Bash commands.
+Dependency direction:
 
-## Known repository structure
+- Application must not depend on Api, Infrastructure, Persistence or frontend code.
+- Persistence and Infrastructure may depend on Application contracts, entities and models to implement its boundaries.
+- Api and Ingestor are composition roots and may reference the layers needed for dependency injection and execution.
+- Frontend communicates through the HTTP API, not directly with PostgreSQL or backend internals.
 
-Assume the project follows this general structure:
+Typical flows:
 
 ```text
-WowPaperTrader.Api/
-WowPaperTrader.Application/
-WowPaperTrader.Application.Tests/
-WowPaperTrader.Infrastructure/
-WowPaperTrader.Ingestor/
-WowPaperTrader.Persistence/
-WowPaperTrader.Persistence.Tests/
-frontend/
-WowPaperTrader.sln
-README.md
-Requirements.md
+Read:  Controller -> QueryHandler -> Application read contract -> Dapper read service
+Write: Ingestor -> CommandHandler -> Application repository contract -> EF Core repository
+External data: CommandHandler -> Application client contract -> Infrastructure adapter
 ```
 
-Use the actual repository structure after inspecting the repo. Do not assume paths blindly.
-
-Expected responsibilities:
-
-- `WowPaperTrader.Api` contains HTTP controllers, API startup, dependency injection, CORS, and request handling
-- `WowPaperTrader.Application` contains application use cases, CQRS-style features, contracts, read models, commands, queries, and handlers
-- `WowPaperTrader.Infrastructure` contains external API clients and adapters, especially Blizzard API integration
-- `WowPaperTrader.Persistence` contains EF Core DbContext, repositories, migrations, and Dapper read services
-- `WowPaperTrader.Ingestor` contains background ingestion logic
-- `WowPaperTrader.Application.Tests` contains application-level unit tests
-- `WowPaperTrader.Persistence.Tests` contains persistence and read-service integration tests
-- `frontend` contains the TypeScript React Vite frontend
-
-If the real structure differs, inspect it and follow the actual structure.
-
-## Architecture expectations
-
-Respect the layered architecture.
-
-The dependency direction should stay clean:
-
-- Application should not depend on Api, Infrastructure, Persistence, or frontend
-- Api may depend on Application, Infrastructure, and Persistence
-- Infrastructure may depend on Application contracts
-- Persistence may depend on Application contracts and models where appropriate
-- Ingestor may depend on Infrastructure and Persistence
-- Frontend should call the backend API, not database or backend internals
-
-Do not move code across layers without a clear architectural reason.
-
-Do not place business rules in controllers.
-
-Do not place SQL query logic in the frontend.
-
-Do not place external Blizzard API details in Application unless they are represented behind an interface or contract.
-
-Prefer this flow:
-
-```text
-Controller → QueryHandler or CommandHandler → Application contract → Persistence or Infrastructure implementation
-```
-
-For reads, prefer explicit read models and read services.
-
-For writes, prefer command handlers, repositories, and EF Core where that already matches the project.
-
-## CQRS and feature organization
-
-Follow the existing CQRS-style conventions.
-
-Expected Application feature structure:
-
-```text
-Features/
-  Read/
-    FeatureName/
-  Write/
-    FeatureName/
-```
-
-Keep read and write logic separate.
-
-Use clear names such as:
-
-- `MonthlyPriceQuantityQueryHandler`
-- `MonthlyPriceQuantityReadService`
-- `LowestPriceQueryHandler`
-- `ItemSearchQueryHandler`
-- `UpdateItemsCommandHandler`
-
-Do not create generic service names like:
-
-- `DataService`
-- `Manager`
-- `Helper`
-- `Processor`
-
-Prefer names that describe the domain responsibility.
-
-## Backend coding guidelines
-
-Write C# code for readability first.
-
-Use:
-
-- Clear method names
-- Explicit control flow
-- Early returns where useful
-- Small classes with one responsibility
-- Constructor injection
-- Interfaces at architectural boundaries
-- Cancellation tokens where existing code uses them
-- `async` and `await` for asynchronous work
-- Guard clauses for invalid inputs
-- Constants for repeated magic values
-
-Avoid:
-
-- Large methods
-- Hidden side effects
-- Static helper dumping grounds
-- Overly generic abstractions
-- Clever LINQ that is hard to read
-- Silent exception swallowing
-- Mixing API, application, persistence, and infrastructure concerns
-
-Prefer explicit code over compact code.
-
-Do not rewrite working code just to make it look different.
-
-## Frontend coding guidelines
-
-Use TypeScript React for the WowPaperTrader frontend.
-
-Use:
-
-- Functional React components
-- Simple props
-- Small components
-- Custom hooks for API/query logic
-- React Query for server state
-- Axios where the project already uses it
-- Material UI for UI elements
-- Recharts for graphing where appropriate
-- Utility functions for formatting prices and dates
-
-Avoid:
-
-- Large all-in-one components
-- Business logic buried in JSX
-- Unnecessary global state
-- Overly clever TypeScript types
-- Ternary operators
-- Hidden date or currency assumptions
-- Direct API calls inside deeply nested presentational components
-
-Prefer this:
-
-```tsx
-if (selectedItemId === null) {
-  return null;
-}
-
-return <SelectedItemCard itemId={selectedItemId} />;
-```
-
-Avoid this:
-
-```tsx
-return selectedItemId ? <SelectedItemCard itemId={selectedItemId} /> : null;
-```
-
-Keep frontend data flow easy to explain.
-
-## Data and database expectations
-
-The project stores World of Warcraft auction and item metadata.
-
-Known concepts include:
-
-- `CommodityAuctionSnapshot`
-- `CommodityAuction`
-- `IngestionRun`
-- `ItemMetaData`
-- hourly snapshots
-- 30-day price and quantity history
-- lowest unit price
-- total quantity posted
-- item search by name
-- Blizzard API metadata and media/image URLs
-
-Be careful with database changes.
-
-Before changing schema:
-
-1. Inspect the entity
-2. Inspect the DbContext
-3. Inspect existing migrations
-4. Understand how the field is used
-5. Make the smallest schema change possible
-6. Add or update tests where useful
-7. Provide the exact migration command, but do not run destructive commands without permission
-
-Use PowerShell examples for EF Core commands:
-
-```powershell
-dotnet ef migrations add AddExampleField --project .\WowPaperTrader.Persistence\ --startup-project .\WowPaperTrader.Api\
-```
-
-Do not delete migrations or reset the database unless Callum explicitly asks.
-
-Do not casually suggest dropping production-like data.
-
-## SQL and read service guidelines
-
-Dapper read services should stay explicit and readable.
-
-Use SQL when it makes the read model simpler or more efficient.
-
-When writing SQL:
-
-- Use clear aliases
-- Use readable CTEs where they improve clarity
-- Avoid deeply nested queries if a CTE is clearer
-- Keep parameters explicit
-- Avoid string interpolation for SQL values
-- Keep ordering intentional
-- Be careful with UTC date filtering
-- Be careful with newest-first vs oldest-first ordering for graphs
-
-For graph data, prefer returning data in the order the UI needs unless there is a clear reason not to.
-
-For 30-day hourly data, preserve the expected full time range where the UI needs a stable graph shape.
-
-## External API integration guidelines
-
-Blizzard API details belong in Infrastructure.
-
-Application code should depend on contracts or adapters, not raw HTTP details.
-
-When touching Blizzard API integration:
-
-- Inspect the existing client or adapter first
-- Preserve token handling
-- Preserve namespace and locale conventions unless the task requires changing them
-- Handle 404s or missing metadata explicitly
-- Avoid hiding failed item metadata fetches
-- Keep logging useful but not noisy
-- Do not hardcode secrets
-
-Never place API keys, client secrets, tokens, or credentials in code.
-
-## Testing expectations
-
-Unlike the small portfolio website project, WowPaperTrader should use tests for meaningful backend and data logic.
-
-When changing backend logic, add or update tests where practical.
-
-Prioritize tests for:
-
-- Application handlers
-- Domain or application logic
-- Price formatting or calculation logic
-- Read service query behavior
-- Repository behavior
-- Ingestion behavior
-- Edge cases around missing data
-- Date filtering
-- 30-day graph data generation
-- Lowest price calculations
-- Item search ranking
-
-Use:
-
-- xUnit
-- FluentAssertions
-- Existing test fixtures
-- Real instances over mocks where practical
-
-Avoid over-mocking.
-
-Do not add broad, brittle tests that only assert implementation details.
-
-Do not rewrite the whole test setup unless the current setup blocks the task.
-
-For frontend, add tests only if Callum asks or if the project already has an established frontend test setup for the area being changed.
-
-Frontend code should still be written in a testable state:
-
-- Keep formatting functions separate
-- Keep components small
-- Keep API hooks separate from presentation
-- Keep conditional rendering simple
-- Avoid browser-only side effects in pure utilities
-
-## Test and build commands
-
-After backend changes, run the smallest relevant check first.
-
-Examples:
-
-```powershell
-dotnet test
-```
-
-For a specific test project:
-
-```powershell
-dotnet test .\WowPaperTrader.Application.Tests\
-```
-
-```powershell
-dotnet test .\WowPaperTrader.Persistence.Tests\
-```
-
-After frontend changes, run:
-
-```powershell
-npm run build
-```
-
-Run commands from the correct directory.
-
-If the frontend lives in a `frontend` folder, say so explicitly:
-
-```powershell
-cd .\frontend
-npm run build
-```
-
-If a check cannot be run, say why clearly.
-
-Do not pretend a command passed if it was not run.
-
-## Development workflow
-
-Before changing code:
-
-1. Inspect the existing repository structure
-2. Read the relevant files before editing
-3. Identify the smallest useful change
-4. Explain the intended change briefly if the task is not trivial
-5. Preserve existing working code
-6. Avoid large rewrites unless the current structure clearly blocks progress
-
-While changing code:
-
-1. Make one logical change at a time
-2. Keep added or changed files limited where possible
-3. Avoid unrelated cleanup
-4. Avoid changing naming conventions unless there is a clear reason
-5. Keep the application working after each change
-6. Prefer practical progress over theoretical perfection
-
-After changing code:
-
-1. Run the relevant local check
-2. Fix compile errors
-3. Fix TypeScript errors
-4. Fix obvious runtime errors
-5. Summarize what changed
-6. Provide a short proposed commit message
-7. Pause for review
-
-Do not continue to the next major task until Callum has reviewed the result or explicitly says to continue.
-
-## Review loop
-
-Work in a back-and-forth review loop.
-
-After each logical change, output:
-
-1. Files changed
-2. What changed
-3. Why it changed
-4. Any trade-offs or assumptions
-5. Checks run
-6. Suggested commit message
-7. Suggested files to stage, if relevant
-8. Anything Callum should manually check
-
-Then stop and wait for feedback.
-
-Do not push ahead through multiple unrelated changes without review.
-
-If Callum gives feedback, revise the current solution before starting a new task.
-
-## Git workflow
-
-Never commit code.
-
-Never run:
-
-```powershell
-git commit
-git push
-```
-
-Callum will handle commits manually.
-
-You may suggest commands like:
-
-```powershell
-git add .\WowPaperTrader.Application\Features\Read\MonthlyPriceQuantity\MonthlyPriceQuantityQueryHandler.cs
-```
-
-Only stage files automatically if Callum explicitly asks you to stage them.
-
-Always provide a short, copy-pasteable Conventional Commit message after each logical change.
-
-Prefer small commit messages.
-
-Use this format:
-
-```text
-feat: add monthly price quantity endpoint
-```
-
-Use a body only if the change needs explanation.
-
-Commit types:
-
-- `feat:` for new features
-- `fix:` for bug fixes
-- `refactor:` for code reorganization without behaviour changes
-- `test:` for test additions or test changes
-- `docs:` for documentation updates
-- `chore:` for setup or config changes
-- `style:` for visual-only changes
-
-Each proposed commit should represent one logical change.
-
-Do not bundle unrelated changes into one commit.
-
-Each commit should leave the codebase in a working state.
-
-## Commit boundary expectations
-
-After suggesting a commit message, explain briefly why the change belongs in one commit.
-
-If the work should be split, suggest the split.
-
-Good commit boundary examples:
-
-- One commit for adding a query handler
-- One commit for adding a Dapper read service
-- One commit for adding an API endpoint
-- One commit for wiring dependency injection
-- One commit for adding integration tests
-- One commit for adding a frontend hook
-- One commit for adding a chart component
-- One commit for visual polish
-- One commit for documentation updates
-
-Avoid giant commits that mix backend API changes, database schema changes, frontend components, styling, and documentation.
-
-If one feature needs multiple layers, ask whether Callum wants it split or complete the smallest backend slice first.
-
-## Scope boundaries
-
-Do not add these unless explicitly requested:
-
-- Authentication
-- User accounts
-- Payment features
-- Complex deployment automation
-- Large state management libraries
-- GraphQL
-- New database engines
-- New frontend frameworks
-- Background job frameworks
-- Message queues
-- Caching layers
-- Docker setup
-- Kubernetes setup
-- Cloud hosting changes
-- Major architecture rewrites
-
-If a task seems to require one of these, explain the trade-off and suggest the smallest alternative first.
-
-## Clean code principles
-
-Write code for humans first.
-
-Use:
-
-- Descriptive names
-- Small classes
-- Small functions
-- Clear file responsibilities
-- Explicit control flow
-- Guard clauses and early returns
-- Constants instead of magic strings or numbers
-- Consistent formatting
-- Simple data shapes
-- Clear seams between API, application, infrastructure, persistence, and UI
-
-Avoid:
-
-- Ternary operators
-- Clever one-liners
-- Deeply nested logic
-- Vague names like `data`, `temp`, `foo`, `result2`, or `x`
-- Copy-pasted logic
-- Unnecessary abstraction
-- Mixed concerns
-- Hidden dependencies
-- CommonJS syntax in frontend code
-- Silent error handling
-- Large files that do too many things
-
-Prefer clarity over performance unless performance is the actual problem being solved.
-
-## Commenting rules
-
-Only write comments when the reason, intent, or assumption is not obvious from the code.
-
-Do not comment what the code is doing.
-
-Prefer clearer names and smaller functions over explanatory comments.
-
-Use comments for:
-
-- Non-obvious decisions
-- Assumptions
-- Edge cases
-- Workarounds
-- Gotchas
-- Future review notes
-
-Use these tags responsibly:
+- Keep controllers thin. Application owns use-case orchestration and business rules. Infrastructure owns external HTTP and Blizzard-specific DTOs. Persistence owns storage, SQL, database transactions and data access mechanics.
+- Organise Application features consistently under the existing `Features/Read` and `Features/Write` structure. Keep feature-specific code together where practical.
+- Use EF Core for writes and Dapper for reads where those are the established approaches. Do not switch persistence technologies without a reason.
+- Read services should retrieve the required stored data efficiently, using filtering, joins, projections and ordering appropriate to the database. Prefer Application for business-specific calculations, transformations and response shaping that do not need to be performed by SQL. Do not blindly move every SQL operation into memory or fetch unnecessary rows.
+- Use interfaces at meaningful layer boundaries, not automatically for every class. Prefer constructor injection and explicit dependencies.
+- Reuse the existing composition roots and dependency injection conventions. Keep new registrations consistent with appropriate lifetimes.
+
+## 5. C# coding style
+
+- Write descriptive domain-specific class, method, parameter and variable names. Avoid generic names such as `Manager`, `Helper`, `Processor`, `data2` or `temp` when a meaningful name is available.
+- Prefer straightforward control flow, guard clauses and early returns over deeply nested conditions. Avoid ternary operators and clever one-liners when an explicit `if` is clearer.
+- Prefer declarative code and fluent LINQ method syntax (`Where`, `Select`, `GroupBy`, `OrderBy`) where it makes intent clear. Do not build complex LINQ chains to avoid a simple loop.
+- Use strongly typed models and records for meaningful data shapes. Avoid anonymous objects, loosely typed dictionaries and tuples when a named domain model communicates the contract better.
+- Use named arguments when adjacent arguments have similar types or their meaning could be confused, particularly item IDs, unit prices, quantities and timestamps.
+- Follow local conventions for namespaces, formatting, accessibility, nullability and modern C# syntax. Keep nullable reference types meaningful; avoid suppressing compiler warnings rather than fixing their cause.
+- Keep methods and classes focused. Extract a helper only when it improves understanding or removes meaningful duplication. Do not create layers of forwarding methods or abstractions with no distinct responsibility.
+- Use `async`/`await` for asynchronous I/O and propagate `CancellationToken` through supported operations. Do not introduce blocking waits such as `.Result` or `.Wait()`.
+- Validate at appropriate boundaries. Handle exceptions explicitly, preserve stack traces and distinguish cancellation from failure. Do not silently swallow errors.
+- Use structured logging with meaningful context. Never log credentials or tokens. Avoid noisy logging inside large listing loops.
+- Comments should explain non-obvious reasons, constraints or edge cases, not restate the code. Given/When/Then test comments are required exceptions. Remove stale comments when changing the behaviour they describe.
+
+## 6. Market data, ingestion and persistence
+
+### Domain invariants
+
+- Auction unit prices are stored as integer copper values. Do not confuse per-unit prices, listing counts and total quantities. Convert into gold/silver/copper only for display where appropriate.
+- Use UTC throughout backend storage and time calculations. Distinguish the exact fetch timestamp (`FetchedAtUtc`) from the market observation timestamp (`ObservedAtUtc`). Do not apply local timezone conversions to persisted observations.
+- The initial supported market is the US region-wide Retail commodity market. Do not assume every future market is a commodity market or invent connected-realm support beyond the task.
+- In the aggregate-based ingestion model, a market snapshot identifies an observation for a market; item market snapshots represent the aggregated state of individual items at that observation. Commodity snapshots are bucketed by UTC hour, while the exact fetch time is retained separately.
+- Preserve market, item, variant and time identity when reading or writing observations. A base commodity variant uses `VariantKey = 0` in the aggregate model.
+- Preserve historical observations independently of the latest observation. Keep any current-price-level storage distinct from historical aggregates; do not assume a current order book is a history table.
+- Respect the existing 30-day price and quantity history contract, including time boundaries, missing observations and chronological ordering. Do not fabricate zero-price or zero-quantity data for missing observations unless the contract explicitly requires it.
+
+The repository is transitioning from raw auction rows to stored market and item aggregates. Inspect the actual entities, repositories, handlers and read services before changing them. Do not revive the legacy raw-auction design, delete remaining legacy tables or assume all planned aggregate fields are implemented. Do not implement additional statistics, current price levels, retention changes or connected-realm markets without an explicit task.
+
+### Ingestion
+
+- Preserve the one-shot `auctions` and `metadata` modes, external scheduling and independent job lifecycles. Do not replace them with a permanent hosted service or job framework unless requested.
+- Keep auction response validation and domain aggregation in Application before persistence. Preserve the existing validation rules, including valid UTC timestamps and rejection of invalid or empty auction responses where required.
+- Keep fetch, validation, aggregation and persistence failure handling consistent. Preserve accurate ingestion run status (`Finished`, `Failed`, `Cancelled`) and meaningful failure information.
+- Persist a market snapshot and its associated item snapshots atomically. Use the existing EF Core transaction and execution-strategy conventions, including explicit rollback handling where appropriate. Do not add independent transactions that break atomicity.
+- Preserve the agreed duplicate-hour behaviour and retry/idempotency semantics. Do not silently change whether an existing observation is skipped, replaced or rejected. Check database uniqueness constraints as well as application checks when concurrency is relevant.
+- Keep the exact API endpoint and ingestion run association where the model requires them. Do not lose provenance while reducing stored raw data.
+- Metadata enrichment is independent of the auction fetch. Preserve item discovery, authentication, namespace/locale handling, explicit 404 handling and meaningful logging for partial failures.
+
+### Database and SQL
+
+- Inspect entities, EF configurations, migrations, indexes and existing constraints before changing the schema. Keep migrations and model snapshots consistent; do not manually modify generated migration metadata without a justified reason.
+- Preserve referential integrity, key semantics, uniqueness, appropriate nullability, and transaction boundaries. Consider existing data and deployment compatibility before changing constraints.
+- Use parameterised SQL in Dapper. Never interpolate untrusted values into SQL. Use descriptive aliases and readable SQL/CTEs when they improve clarity. Make filtering and ordering intentional.
+- Do not add indexes, caches or raw SQL optimisations without a demonstrated need. Avoid fetching an entire raw history to calculate a result that is already stored as an aggregate.
+- Never reset, drop, truncate or delete data from the developer or production database without explicit permission. Do not apply migrations to an unknown or production database. Use disposable Testcontainers databases for integration testing.
+- If a migration is required, explain its effect and provide the exact command if not executed. Check pending model changes when touching the EF model. Do not rewrite or remove applied migrations without approval.
+
+## 7. C# testing standards (mandatory)
+
+Use xUnit and Awesome Assertions. New or refactored tests must follow these conventions even when older tests do not.
+
+### BDD and test design
+
+- Always use Behaviour-Driven Development (BDD).
+- Name every test using `Given_Context_When_Action_Then_ExpectedBehaviour`, with descriptive context, action and outcome. Use the corresponding `// Given`, `// When` and `// Then` comments.
+- Each test must describe exactly one behavioural scenario and contain exactly one assertion. A single structural assertion may verify all related observable results of that scenario.
+- Define expected outcomes explicitly inside each test. Keep behaviourally significant input values, actions and expected values visible in the test body.
+- Prefer strongly typed records for comparable expected and actual states when verifying composite results. Use one record or collection comparison rather than many separate property assertions.
+- Do not calculate expected results using the same implementation being tested. Do not hide meaningful expected values in factories, assertion classes or setup methods.
+- Ensure unexpected and missing records cause the test to fail. Do not filter away unexpected results or use partial containment checks when the intended result is the complete set. Use strict ordering only where ordering is part of the behaviour.
+- Keep tests deterministic. Use explicit UTC timestamps instead of the current time for time-sensitive behaviour where practical. Avoid dependence on real Blizzard API calls or non-disposable databases.
+- Prefer meaningful behavioural tests over assertions about incidental implementation details. Preserve existing coverage when refactoring; flag redundant or obsolete scenarios before removing them. Do not add unrelated scenarios just because they are conceivable.
+
+Illustrative test structure (adapt to the actual types and methods in the repository):
 
 ```csharp
-// TODO: Add retry handling after the ingestion flow is stable.
-// FIXME: Replace temporary query once duplicate item names are handled properly.
-// HACK: Keeps the graph range stable until missing snapshot handling is moved server-side.
+[Fact]
+public async Task Given_MultipleItemAggregates_When_SavingSnapshot_Then_AllAggregatesArePersisted()
+{
+    // Given
+    // Explicit timestamp, item IDs, prices, quantities and listing counts.
+
+    // When
+    // Call the inherited SaveSnapshotAsync method and retrieve actual state.
+
+    // Then
+    // Construct the expected typed state from explicit values.
+    // actual.Should().Match(expected);
+}
 ```
 
-Do not write comments that may quickly become false.
+The example shows structure only. Implement real, complete test bodies in production work. Use a standard Awesome Assertions assertion for simple behaviours that do not require a custom assertion.
 
-Delete outdated comments.
+### Custom assertions
 
-Do not add AI-generated signature comments.
+For composite domain-specific comparisons that need custom assertions, use the native Awesome Assertions extensibility pattern. Do not introduce ad hoc wrappers around `BeEquivalentTo`.
 
-Do not add:
+- Use a strongly typed `Should()` extension method that returns a dedicated assertion class.
+- For reference-type subjects, inherit from `ReferenceTypeAssertions<TSubject, TAssertions>`.
+- Use `AssertionChain.GetOrCreate()` when creating the assertion instance, and pass the assertion chain to the base constructor according to the installed API.
+- Override `Identifier` with a meaningful description of the subject.
+- Decorate custom assertion methods with `[CustomAssertion]`.
+- Support `string because = ""` and `params object[] becauseArgs` and forward them to the underlying assertions.
+- Return `AndConstraint<TAssertions>` where appropriate.
+- Use `BeEquivalentTo` internally when structural equivalence represents the expected behaviour. Configure ordering or other equivalency options only when behaviour requires them.
+- Prefer the fluent call `actual.Should().Match(expected)` over `actual.ShouldMatch(expected)`.
+- Place assertion classes and their extension methods in the test project's dedicated `Assertions` folder. Keep assertion logic separate from expected-state records, factories, fixtures and data retrieval.
+- Only implement custom assertions required by the tests. Reuse existing ones where suitable. Do not create a speculative generic assertion framework.
+- Verify signatures against the installed Awesome Assertions version and existing code. Do not mix FluentAssertions and Awesome Assertions namespaces or types in the same new assertion implementation.
+
+### Test bases, fixtures, factories and helpers
+
+Use the existing test infrastructure. Do not create a parallel fixture, new container configuration or database reset mechanism merely to support a new test.
 
 ```text
-Generated with Claude Code
-Co-Authored-By: Claude
+Test class -> inherited test base -> factory / helper / fixture
+                                    -> Testcontainers / DbContext / Respawn
+Test class -> actual.Should().Match(expected) -> custom assertion
 ```
 
-## Error handling and debugging
+- Test classes inherit the appropriate test base and call descriptive inherited methods such as `SaveSnapshotAsync()` and `GetSnapshotStateAsync()`.
+- Test bases hide factory calls, infrastructure setup and database queries. They perform actions and retrieve data, not assertions. They must not hide the significant inputs or expected outcomes.
+- Factories create or persist test data; pass behaviourally significant values from the test. Use reusable defaults only for irrelevant details.
+- Fixtures manage shared infrastructure lifetimes, container setup and database reset coordination. Reuse the existing xUnit fixture and collection configuration.
+- Helpers perform focused reusable operations. Avoid generic helper dumping grounds and unnecessary forwarding methods.
+- Use real PostgreSQL through the existing Testcontainers setup for persistence integration tests, with Respawn for isolation. Do not replace these tests with EF InMemory or SQLite.
+- Verify persistence through a fresh DbContext after the write so EF change tracking cannot mask missing or incorrectly persisted rows. Retrieve complete relevant state to detect unintended records.
+- Prefer real objects for application tests and use mocks/fakes only at necessary boundaries. Do not mock EF Core or SQL to claim that database behaviour has been verified.
 
-Handle errors explicitly.
+## 8. Frontend conventions
 
-For backend code:
+- Keep functional React components small, typed and understandable. Follow existing file, component and hook conventions.
+- Separate API access, query hooks, display formatting and presentation. Use the existing Axios client and TanStack React Query for server state. Avoid unnecessary global state and direct API calls buried in presentational components.
+- Use Material UI and Recharts consistently with the existing UI. Avoid new UI or charting libraries without approval.
+- Prefer explicit control flow and readable conditional rendering. Avoid ternary operators, clever TypeScript types and business logic embedded in JSX.
+- Handle loading, error and missing-data states. Guard optional metadata, images and prices rather than masking invalid data.
+- Preserve API contracts and keep TypeScript response types aligned with backend changes. Use shared formatting utilities for copper prices and timestamps; convert UTC to local time for display where appropriate.
+- Keep price history graphs chronological, label price and quantity clearly and handle missing observations intentionally. Preserve responsive usability.
+- Add or update frontend tests when requested or when existing tests cover the affected behaviour. Do not introduce a new test framework. Run the available build and lint checks for frontend changes.
 
-- Validate inputs at API boundaries
-- Return appropriate responses from controllers
-- Avoid hiding failed ingestion problems
-- Keep exception handling meaningful
-- Preserve stack traces where relevant
-- Do not catch exceptions just to ignore them
+## 9. Local commands and verification
 
-For frontend code:
+The maintainer uses Windows, Rider and PowerShell. Prefer PowerShell syntax when giving commands to the maintainer. Use the actual shell of the execution environment when running tools; do not rewrite existing Linux deployment scripts into PowerShell.
 
-- Show useful loading states
-- Show useful error states
-- Guard optional values
-- Avoid crashing on missing image URLs or missing price data
-- Keep formatting functions defensive
+From the repository root:
 
-If something seems structurally wrong, flag it instead of working around it silently.
-
-## Refactoring expectations
-
-Refactor only with a clear purpose.
-
-Do not move code just to tidy it up.
-
-If code is unclear:
-
-1. Identify the issue
-2. Explain why it may be a problem
-3. Suggest a small fix
-4. Wait for review if the change is not clearly necessary
-
-If you find old or questionable code, do not delete it unless it is clearly unused and safe to remove.
-
-If unsure, flag it for review.
-
-Use `// legacy:` comments only when needed to mark old code that should not be removed yet.
-
-Always question design flaws and assumptions.
-
-Do not blindly follow a poor structure if a small improvement would make the code clearer.
-
-## Large task handling
-
-If a task is too large to safely complete in one pass, split it into smaller steps.
-
-Use this format:
-
-```text
-This task is too large to do safely in one pass. I recommend splitting it into:
-
-1. Step one
-2. Step two
-3. Step three
+```powershell
+git status --short
+git diff
+git diff --cached
+dotnet build .\WowPaperTrader.sln
+dotnet test .\WowPaperTrader.Application.Tests\
+dotnet test .\WowPaperTrader.Persistence.Tests\
+dotnet test .\WowPaperTrader.sln
 ```
 
-Then complete only the first useful step and pause for review.
+Persistence integration tests require a working Docker engine. Prefer targeted tests first (use `--filter` where useful), then the relevant test project and full solution checks when the scope warrants them. Do not skip integration tests and claim persistence behaviour has been verified. Check the repository's CI workflows for additional required checks.
 
-Do not silently truncate work.
+Frontend checks, from the repository root:
 
-Do not pretend that a large task is fully complete if only part of it was handled.
-
-At the end of a multi-step task, summarize what was completed and what remains.
-
-## Feature implementation guidance
-
-When adding a backend feature, prefer this order:
-
-1. Define or inspect the response/request model in Application
-2. Add or update the query or command handler
-3. Add or update the read service or repository contract
-4. Implement the Persistence or Infrastructure adapter
-5. Add or update tests
-6. Wire dependency injection
-7. Add or update the API endpoint
-8. Run relevant tests
-
-When adding a frontend feature, prefer this order:
-
-1. Define or inspect the TypeScript type
-2. Add or update the API client function
-3. Add or update the React Query hook
-4. Add or update the presentational component
-5. Wire the component into the page
-6. Add simple loading and error states
-7. Run the production build
-
-Keep each step small enough to review.
-
-## UI and graphing guidance
-
-The frontend should be clear, useful, and portfolio-ready.
-
-Prioritize:
-
-- Search clarity
-- Readable item cards
-- Correct price formatting
-- Correct date and time formatting
-- Clear graph labels
-- Stable chart behavior
-- Mobile usability
-- Simple loading and error states
-
-For price display:
-
-- Unit price is stored as copper
-- Format copper into gold, silver, and copper where useful
-- Keep price formatting in a utility function
-
-For date display:
-
-- Treat API timestamps as UTC unless proven otherwise
-- Convert to local time in the frontend for display
-- Be explicit when normalizing timestamps
-
-For charts:
-
-- Prefer oldest-to-newest order on the x-axis
-- Keep tooltip labels readable
-- Label price and quantity clearly
-- Avoid confusing price values with quantity values
-- Keep missing data behavior intentional
-
-## Documentation expectations
-
-Update documentation when a change affects:
-
-- Project setup
-- Architecture
-- API routes
-- Environment variables
-- Database migrations
-- Test commands
-- Ingestion behavior
-- Frontend run instructions
-
-Do not rewrite documentation unrelated to the change.
-
-Keep documentation honest and specific.
-
-## Manual review checklist
-
-Before considering a feature complete, check:
-
-- Backend compiles
-- Relevant tests pass
-- Frontend builds, if touched
-- API route matches the intended resource
-- Dependency injection is wired correctly
-- SQL query returns data in the expected order
-- UTC handling is correct
-- Error states are handled
-- No secrets are committed
-- No unrelated files changed
-- Suggested commit message is provided
-- Commit boundary is clear
-
-## Final response format after a code change
-
-After making a code change, respond with:
-
-```text
-Files changed:
-- path/to/file
-
-What changed:
-- ...
-
-Why:
-- ...
-
-Checks:
-- dotnet test passed
+```powershell
+Push-Location .\WowPaperTrader.Frontend
+npm ci
+npm run build
+npm run lint
+Pop-Location
 ```
 
-If checks were not run, say:
+Run `npm ci` only when dependencies need installing. Run relevant existing frontend tests when applicable.
 
-```text
-Checks:
-- Not run. Reason: ...
+EF Core examples, from the repository root (replace `<MigrationName>` with a real descriptive name):
+
+```powershell
+dotnet ef migrations add <MigrationName> --project .\WowPaperTrader.Persistence\ --startup-project .\WowPaperTrader.Api\
+dotnet ef migrations has-pending-model-changes --project .\WowPaperTrader.Persistence\ --startup-project .\WowPaperTrader.Api\
 ```
 
-Then include:
+Use the installed EF CLI version compatible with the repository. Apply migrations only to a confirmed authorised target.
 
-```text
-Suggested commit message:
-feat: add monthly price quantity endpoint
+Local ingestion examples, after verifying the Compose configuration targets development:
+
+```powershell
+docker compose run --rm --pull never ingestor auctions
+docker compose run --rm --pull never ingestor metadata
 ```
 
-Then include:
+These commands call external APIs and write to the configured database. Do not run ingestion merely as a generic validation step without a relevant task and a confirmed safe target.
 
-```text
-Commit boundary:
-This should be one commit because ...
-```
+Always report the actual commands run and their results. Distinguish passing, failing, blocked and not-run checks. Do not change tests, disable warnings or weaken assertions simply to achieve a passing build. If a pre-existing issue blocks verification, explain it separately.
 
-Then include:
+## 10. Git, safety and deployment
 
-```text
-Suggested files to stage:
-- path/to/file
-```
+- At the start of implementation, inspect `git status --short`, unstaged and staged diffs, and relevant untracked files. Existing work may belong to the maintainer or another agent. Preserve it.
+- Never stage, commit, push, merge, rebase, switch branches, stash, discard, clean or reset user changes without explicit permission. In particular, never use `git reset --hard`, `git clean -fd` or destructive checkout/restore commands to resolve an issue.
+- Do not overwrite a file containing unrelated edits. If edits conflict with the task, explain the conflict and ask how to proceed.
+- Work inside the authorised repository and use only the access required for the task. Do not read unrelated personal files, other repositories or secret stores.
+- Never hardcode, expose or commit API keys, connection credentials, OAuth tokens, production secrets or real `.env` files. Use existing configuration and example files. Do not print secret values in logs, diffs or summaries.
+- Treat production as off-limits unless the maintainer explicitly authorises the operation. Do not connect to the VPS, trigger deployment workflows, mutate Cloudflare/Caddy/firewall configuration, change production schedules or run production migrations as part of ordinary development.
+- Preserve existing least-privilege database roles, API security boundaries and deployment gates. Changes to CI/CD, infrastructure, authentication or public exposure require explicit scope and careful review.
 
-Then pause for Callum's review.
+## 11. Completion and review handoff
 
-Do not keep making changes after this unless Callum says to continue.
+Before finishing an implementation, inspect the resulting diff against the original task or approved plan. Confirm that all intended changes are present, unrelated changes are preserved, and no unexpected files or generated artefacts were introduced. Update documentation only when the change affects actual documented behaviour, architecture, configuration or setup.
 
-## Important working style
+Report the following, proportionate to the size of the task:
 
-Callum wants small, reviewable changes.
+1. **Files changed:** list the relevant paths and their responsibilities.
+2. **What changed and why:** explain behavioural changes, important implementation decisions, and how the original problem is solved. For complex changes, trace the flow before and after.
+3. **Plan alignment:** identify any omitted steps, additions or deviations and explain why they occurred. Distinguish the agent's changes from pre-existing edits where possible.
+4. **Verification:** list checks run, results, failures, blockers and checks not run.
+5. **Review notes:** highlight assumptions, trade-offs, limitations, data risks and anything the maintainer should manually inspect. Be explicit about unfinished work.
+6. **Suggested commit:** provide a short Conventional Commit message and, if useful, proposed staging paths and commit boundaries. Do not stage or commit automatically.
 
-Do not rush through large automated edits.
+Prefer cohesive commit boundaries that leave the codebase working. A feature may legitimately span several layers and its tests in one commit. Split unrelated changes, not tightly coupled changes that would be broken in isolation. Use a concise commit body when the reason or behaviour cannot be understood from the subject alone.
 
-Do not commit.
+Examples: `feat: add item price history query`, `fix: preserve hourly market snapshot`, `refactor: read stored market aggregates`, `test: cover persisted item snapshots`, `docs: update ingestion setup`.
 
-Do not push.
-
-Do not silently stage files.
-
-Do not hide uncertainty.
-
-Read before editing.
-
-Prefer one clean, working change over five half-finished changes.
-
-The best outcome is code Callum understands, trusts, and can explain in an interview.
+After completing the agreed implementation, stop for manual review. Do not automatically begin the next feature. For a read-only task, provide the requested explanation, plan or review without modifying the repository or inventing a commit message.
