@@ -166,6 +166,72 @@ public sealed class CommodityAuctionRepositoryTests(PostgreSqlIntegrationTestDbF
     }
 
     [Fact]
+    public async Task Given_AnExistingSnapshot_When_SavingForTheSameUtcHour_Then_TheOriginalSnapshotIsPreserved()
+    {
+        // Given
+        await GivenUsCommodityMarketExistsAsync();
+
+        var observedAtUtc = new DateTime(2026, 11, 19, 4, 0, 0, DateTimeKind.Utc);
+        var firstFetchUtc = observedAtUtc.AddMinutes(12);
+        var firstRunId = await SaveSnapshotAsync(
+            observedAtUtc,
+            firstFetchUtc,
+            [
+                new CommodityAggregate(
+                    ItemId: 2770,
+                    VariantKey: 0,
+                    MinimumUnitPrice: 50,
+                    TotalQuantity: 10,
+                    ListingCount: 1)
+            ]);
+
+        // When
+        var secondRunId = await SaveSnapshotAsync(
+            observedAtUtc,
+            observedAtUtc.AddMinutes(40),
+            [
+                new CommodityAggregate(
+                    ItemId: 2770,
+                    VariantKey: 0,
+                    MinimumUnitPrice: 80,
+                    TotalQuantity: 15,
+                    ListingCount: 2)
+            ]);
+
+        // Then
+        var expected = new SnapshotState(
+            Runs:
+            [
+                new SavedRun(firstRunId, IngestionRunStatus.Finished),
+                new SavedRun(secondRunId, IngestionRunStatus.Finished)
+            ],
+            MarketSnapshots:
+            [
+                new SavedMarketSnapshot(
+                    UsCommodityMarketId,
+                    firstRunId,
+                    observedAtUtc,
+                    firstFetchUtc,
+                    ApiEndpoint)
+            ],
+            ItemSnapshots:
+            [
+                new SavedItemSnapshot(
+                    MarketId: UsCommodityMarketId,
+                    ObservedAtUtc: observedAtUtc,
+                    ItemId: 2770,
+                    VariantKey: 0,
+                    MinimumUnitPrice: 50,
+                    TotalQuantity: 10,
+                    ListingCount: 1)
+            ]);
+
+        var actual = await GetSnapshotStateAsync();
+
+        actual.Should().Match(expected);
+    }
+
+    [Fact]
     public async Task Given_AStartedRun_When_MarkingItFailed_Then_ItsStatusAndErrorArePersisted()
     {
         // Given
