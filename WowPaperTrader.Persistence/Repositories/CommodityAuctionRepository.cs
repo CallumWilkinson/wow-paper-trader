@@ -76,7 +76,7 @@ public class CommodityAuctionRepository(
             return;
         }
 
-        run.MarkFailed(exception, DateTime.UtcNow);
+        persistedRun.MarkFailed(exception, DateTime.UtcNow);
 
         await dbContext.SaveChangesAsync(CancellationToken.None);
         logger.LogError(exception, "Ingestion Run Failed. IngestionRunId={RunId}", run.Id);
@@ -91,7 +91,7 @@ public class CommodityAuctionRepository(
             return;
         }
         
-        run.TransitionTo(IngestionRunStatus.Cancelled, DateTime.UtcNow);
+        persistedRun.TransitionTo(IngestionRunStatus.Cancelled, DateTime.UtcNow);
 
         await dbContext.SaveChangesAsync(CancellationToken.None);
         logger.LogError("Ingestion Run Cancelled. RunId={RunId}", run.Id);

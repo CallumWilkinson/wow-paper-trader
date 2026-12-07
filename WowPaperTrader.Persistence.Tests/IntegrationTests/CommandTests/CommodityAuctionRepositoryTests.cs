@@ -1,9 +1,9 @@
 using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot;
 using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggregates.AggregateResult;
+using WowPaperTrader.Persistence.Tests.Assertions;
 using WowPaperTrader.Persistence.Tests.TestBases;
 using WowPaperTrader.Persistence.Tests.TestFixtures;
 using WowPaperTrader.Persistence.Tests.TestHelpers;
-using WowPaperTrader.Persistence.Tests.Assertions;
 
 namespace WowPaperTrader.Persistence.Tests.IntegrationTests.CommandTests;
 
@@ -158,6 +158,133 @@ public sealed class CommodityAuctionRepositoryTests(PostgreSqlIntegrationTestDbF
                     MinimumUnitPrice: 80,
                     TotalQuantity: 15,
                     ListingCount: 2)
+            ]);
+
+        var actual = await GetSnapshotStateAsync();
+
+        actual.Should().Match(expected);
+    }
+
+    [Fact]
+    public async Task Given_AStartedRun_When_MarkingItFailed_Then_ItsStatusAndErrorArePersisted()
+    {
+        // Given
+        var runId = await CreateIngestionRunAsync();
+        const string errorMessage = "Blizzard auction fetch failed.";
+
+        // When
+        await MarkRunFailedAsync(runId, new InvalidOperationException(errorMessage));
+
+        // Then
+        var expected = new SnapshotState(
+            Runs: [new SavedRun(runId, IngestionRunStatus.Failed, errorMessage)],
+            MarketSnapshots: [],
+            ItemSnapshots: []);
+
+        var actual = await GetSnapshotStateAsync();
+
+        actual.Should().Match(expected);
+    }
+
+    [Fact]
+    public async Task Given_AStartedRun_When_MarkingItCancelled_Then_ItsStatusIsPersisted()
+    {
+        // Given
+        var runId = await CreateIngestionRunAsync();
+
+        // When
+        await MarkRunCancelledAsync(runId);
+
+        // Then
+        var expected = new SnapshotState(
+            Runs: [new SavedRun(runId, IngestionRunStatus.Cancelled)],
+            MarketSnapshots: [],
+            ItemSnapshots: []);
+
+        var actual = await GetSnapshotStateAsync();
+
+        actual.Should().Match(expected);
+    }
+
+    [Fact]
+    public async Task Given_AFinishedRun_When_MarkingItFailed_Then_ItsSnapshotAndStatusArePreserved()
+    {
+        // Given
+        await GivenUsCommodityMarketExistsAsync();
+
+        var observedAtUtc = new DateTime(2026, 11, 19, 4, 0, 0, DateTimeKind.Utc);
+        var fetchedAtUtc = observedAtUtc.AddMinutes(12);
+        var aggregate = new CommodityAggregate(
+            ItemId: 2770,
+            VariantKey: 0,
+            MinimumUnitPrice: 50,
+            TotalQuantity: 10,
+            ListingCount: 1);
+        var runId = await SaveSnapshotAsync(observedAtUtc, fetchedAtUtc, [aggregate]);
+
+        // When
+        await MarkRunFailedAsync(runId, new InvalidOperationException("Late ingestion failure."));
+
+        // Then
+        var expected = new SnapshotState(
+            Runs: [new SavedRun(runId, IngestionRunStatus.Finished, ErrorMessage: null)],
+            MarketSnapshots:
+            [
+                new SavedMarketSnapshot(UsCommodityMarketId, runId, observedAtUtc, fetchedAtUtc, ApiEndpoint)
+            ],
+            ItemSnapshots:
+            [
+                new SavedItemSnapshot(
+                    UsCommodityMarketId,
+                    observedAtUtc,
+                    aggregate.ItemId,
+                    aggregate.VariantKey,
+                    aggregate.MinimumUnitPrice,
+                    aggregate.TotalQuantity,
+                    aggregate.ListingCount)
+            ]);
+
+        var actual = await GetSnapshotStateAsync();
+
+        actual.Should().Match(expected);
+    }
+
+    [Fact]
+    public async Task Given_AFinishedRun_When_MarkingItCancelled_Then_ItsSnapshotAndStatusArePreserved()
+    {
+        // Given
+        await GivenUsCommodityMarketExistsAsync();
+
+        var observedAtUtc = new DateTime(2026, 11, 19, 4, 0, 0, DateTimeKind.Utc);
+        var fetchedAtUtc = observedAtUtc.AddMinutes(12);
+        var aggregate = new CommodityAggregate(
+            ItemId: 2770,
+            VariantKey: 0,
+            MinimumUnitPrice: 50,
+            TotalQuantity: 10,
+            ListingCount: 1);
+        var runId = await SaveSnapshotAsync(observedAtUtc, fetchedAtUtc, [aggregate]);
+
+        // When
+        await MarkRunCancelledAsync(runId);
+
+        // Then
+        var expected = new SnapshotState(
+            Runs: [new SavedRun(runId, IngestionRunStatus.Finished, ErrorMessage: null)],
+            MarketSnapshots:
+            [
+                new SavedMarketSnapshot(UsCommodityMarketId, runId, observedAtUtc, fetchedAtUtc, ApiEndpoint)
+            ],
+            ItemSnapshots:
+            [
+                new SavedItemSnapshot(
+                    UsCommodityMarketId,
+                    observedAtUtc,
+                    aggregate.ItemId,
+                    aggregate.VariantKey,
+                    aggregate.MinimumUnitPrice,
+                    aggregate.TotalQuantity,
+                    aggregate.ListingCount)
             ]);
 
         var actual = await GetSnapshotStateAsync();

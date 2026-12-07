@@ -9,7 +9,8 @@ public sealed record SnapshotState(
 
 public sealed record SavedRun(
     long Id,
-    IngestionRunStatus Status);
+    IngestionRunStatus Status,
+    string? ErrorMessage = null);
 
 public sealed record SavedMarketSnapshot(
     long MarketId,

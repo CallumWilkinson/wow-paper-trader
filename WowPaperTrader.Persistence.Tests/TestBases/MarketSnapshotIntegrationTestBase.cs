@@ -1,5 +1,8 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot;
 using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggregates.AggregateResult;
+using WowPaperTrader.Persistence.Repositories;
 using WowPaperTrader.Persistence.Tests.TestFixtures;
 using WowPaperTrader.Persistence.Tests.TestHelpers;
 
@@ -14,7 +17,7 @@ public abstract class MarketSnapshotIntegrationTestBase(PostgreSqlIntegrationTes
 
     protected async Task GivenUsCommodityMarketExistsAsync()
     {
-        await using var dbContext = db.CreateDbContext();
+        await using var dbContext = Db.CreateDbContext();
         
         await MarketSnapshotTestFactory.EnsureUsCommodityMarketExistsAsync(dbContext);
     }
@@ -24,21 +27,48 @@ public abstract class MarketSnapshotIntegrationTestBase(PostgreSqlIntegrationTes
         DateTime fetchedAtUtc,
         IReadOnlyList<CommodityAggregate> aggregates)
     {
-        await using var dbContext = db.CreateDbContext();
+        await using var dbContext = Db.CreateDbContext();
         
         return await MarketSnapshotTestFactory.SaveAsync(dbContext, observedAtUtc, fetchedAtUtc, aggregates);
-        
+    }
+
+    protected async Task<long> CreateIngestionRunAsync()
+    {
+        await using var dbContext = Db.CreateDbContext();
+        var repository = CreateRepository(dbContext);
+
+        var run = await repository.CreateIngestionRunAsync(CancellationToken.None);
+        return run.Id;
+    }
+
+    protected async Task MarkRunFailedAsync(long runId, Exception exception)
+    {
+        await using var dbContext = Db.CreateDbContext();
+        var repository = CreateRepository(dbContext);
+        var run = await GetIngestionRunAsync(dbContext, runId);
+
+        await repository.MarkRunFailedAsync(run, exception);
+    }
+
+    protected async Task MarkRunCancelledAsync(long runId)
+    {
+        await using var dbContext = Db.CreateDbContext();
+        var repository = CreateRepository(dbContext);
+        var run = await GetIngestionRunAsync(dbContext, runId);
+
+        await repository.MarkRunCancelledAsync(run);
     }
 
     protected async Task<SnapshotState> GetSnapshotStateAsync()
     {
-        await using var dbContext = db.CreateDbContext();
+        await using var dbContext = Db.CreateDbContext();
         
         var runs = await dbContext.IngestionRuns
             .AsNoTracking()
             .Select(run => new SavedRun(
                 run.Id,
-                run.Status))
+                run.Status,
+                run.ErrorMessage))
             .ToListAsync();
         
         var marketSnapshots = await dbContext.MarketSnapshots
@@ -64,7 +94,18 @@ public abstract class MarketSnapshotIntegrationTestBase(PostgreSqlIntegrationTes
             .ToListAsync();
         
         return new SnapshotState(runs, marketSnapshots, itemSnapshots);
-     
+    }
+
+    private static CommodityAuctionRepository CreateRepository(ApplicationDbContext dbContext)
+    {
+        return new CommodityAuctionRepository(dbContext, NullLogger<CommodityAuctionRepository>.Instance);
+    }
+
+    private static Task<IngestionRun> GetIngestionRunAsync(ApplicationDbContext dbContext, long runId)
+    {
+        return dbContext.IngestionRuns
+            .AsNoTracking()
+            .SingleAsync(run => run.Id == runId);
     }
 }
 
