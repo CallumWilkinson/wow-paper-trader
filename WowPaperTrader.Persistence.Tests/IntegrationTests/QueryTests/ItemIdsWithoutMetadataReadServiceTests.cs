@@ -1,36 +1,74 @@
-using FluentAssertions;
-using WowPaperTrader.Persistence.ReadServices;
+using AwesomeAssertions;
+using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggregates.AggregateResult;
+using WowPaperTrader.Application.Features.Write.UpdateItems;
 using WowPaperTrader.Persistence.Tests.TestBases;
 using WowPaperTrader.Persistence.Tests.TestFixtures;
-using WowPaperTrader.Persistence.Tests.TestHelpers;
 
 namespace WowPaperTrader.Persistence.Tests.IntegrationTests.QueryTests;
 
 public sealed class ItemIdsWithoutMetadataReadServiceTests(PostgreSqlIntegrationTestDbFixture db)
-    : PostgreSqlIntegrationTestBase(db)
+    : MarketSnapshotIntegrationTestBase(db)
 {
     [Fact]
     public async Task
-        GetItemIdsWithoutMetadataAsync_ShouldReturn_AllUniqueItemIdsThatDoNotHaveMetadata_ContainedIn_CommodityAuctionsTable()
+        Given_HistoricalItemSnapshots_When_GettingItemIdsWithoutMetadata_Then_ReturnsEachItemWithoutMetadataOnce()
     {
-        //arrange
-        await using var arrangeDbContext = db.CreateDbContext();
+        // Given
+        await GivenUsCommodityMarketExistsAsync();
 
-        var snapshotTime = new DateTime(2026, 3, 12, 9, 0, 0, DateTimeKind.Utc);
+        const long itemInBothSnapshots = 2770;
+        const long itemOnlyInOlderSnapshot = 9999;
+        const long itemWithMetadata = 765;
 
-        await CommodityAuctionSnapshotTestFactory.AddNewerSnapshotToDbAsync(arrangeDbContext, snapshotTime);
+        var olderSnapshotUtc = new DateTime(
+            2026, 3, 12, 8, 0, 0, DateTimeKind.Utc);
+        var newerSnapshotUtc = olderSnapshotUtc.AddHours(1);
 
-        var query = new ItemIdsWithoutMetadataReadService(arrangeDbContext);
+        await SaveSnapshotAsync(
+            observedAtUtc: olderSnapshotUtc,
+            fetchedAtUtc: olderSnapshotUtc.AddMinutes(10),
+            aggregates:
+            [
+                CreateAggregate(itemInBothSnapshots),
+                CreateAggregate(itemOnlyInOlderSnapshot)
+            ]);
 
-        //act
-        var result = await query.GetItemIdsWithoutMetadataAsync(CancellationToken.None);
+        await SaveSnapshotAsync(
+            observedAtUtc: newerSnapshotUtc,
+            fetchedAtUtc: newerSnapshotUtc.AddMinutes(10),
+            aggregates:
+            [
+                CreateAggregate(itemInBothSnapshots),
+                CreateAggregate(itemWithMetadata)
+            ]);
 
-        //assert
-        await using var assertDbContext = db.CreateDbContext();
+        await SaveItemMetadataAsync(new ItemMetadataRecord
+        {
+            ItemId = itemWithMetadata,
+            Name = "Silverleaf",
+            LastFetchedUtc = newerSnapshotUtc.AddMinutes(30)
+        });
 
-        result.Should().NotBeNull();
-        result.Should().HaveCount(2);
-        result.Should().Contain(2770);
-        result.Should().Contain(9999);
+        // When
+        var result = await GetItemIdsWithoutMetadataAsync();
+
+        // Then
+        long[] expectedItemIds =
+        [
+            itemInBothSnapshots,
+            itemOnlyInOlderSnapshot
+        ];
+
+        result.Should().BeEquivalentTo(expectedItemIds);
+    }
+
+    private static CommodityAggregate CreateAggregate(long itemId)
+    {
+        return new CommodityAggregate(
+            ItemId: itemId,
+            VariantKey: 0,
+            MinimumUnitPrice: 80,
+            TotalQuantity: 15,
+            ListingCount: 2);
     }
 }

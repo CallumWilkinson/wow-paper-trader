@@ -2,6 +2,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot;
 using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggregates.AggregateResult;
+using WowPaperTrader.Application.Features.Write.UpdateItems;
+using WowPaperTrader.Persistence.ReadServices;
 using WowPaperTrader.Persistence.Repositories;
 using WowPaperTrader.Persistence.Tests.TestFixtures;
 using WowPaperTrader.Persistence.Tests.TestHelpers;
@@ -30,6 +32,22 @@ public abstract class MarketSnapshotIntegrationTestBase(PostgreSqlIntegrationTes
         await using var dbContext = Db.CreateDbContext();
         
         return await MarketSnapshotTestFactory.SaveAsync(dbContext, observedAtUtc, fetchedAtUtc, aggregates);
+    }
+
+    protected async Task SaveItemMetadataAsync(ItemMetadataRecord itemMetadata)
+    {
+        await using var dbContext = Db.CreateDbContext();
+        var repository = new ItemMetadataRepository(dbContext, NullLogger<ItemMetadataRepository>.Instance);
+
+        await repository.SaveItemMetaDataAsync([itemMetadata], CancellationToken.None);
+    }
+
+    protected async Task<List<long>> GetItemIdsWithoutMetadataAsync()
+    {
+        await using var dbContext = Db.CreateDbContext();
+        var readService = new ItemIdsWithoutMetadataReadService(dbContext);
+
+        return await readService.GetItemIdsWithoutMetadataAsync(CancellationToken.None);
     }
 
     protected async Task<long> CreateIngestionRunAsync()
