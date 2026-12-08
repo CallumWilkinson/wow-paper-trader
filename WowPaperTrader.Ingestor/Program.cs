@@ -23,7 +23,9 @@ builder.Services.AddDbContext<ApplicationDbContext>(options =>
         throw new InvalidOperationException("ConnectionStrings:WowPaperTrader is missing.");
     }
     
-    options.UseNpgsql(connectionString);
+    options.UseNpgsql(
+        connectionString,
+        npgsql => npgsql.EnableRetryOnFailure());
 });
 
 //add services
