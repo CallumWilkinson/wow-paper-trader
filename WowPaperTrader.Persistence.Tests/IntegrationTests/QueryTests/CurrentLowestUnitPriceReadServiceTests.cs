@@ -1,38 +1,106 @@
-using FluentAssertions;
-using WowPaperTrader.Persistence.ReadServices;
+using AwesomeAssertions;
+using WowPaperTrader.Application.Features.Read.LowestPrice;
+using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggregates;
+using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggregates.AggregateResult;
 using WowPaperTrader.Persistence.Tests.TestBases;
 using WowPaperTrader.Persistence.Tests.TestFixtures;
-using WowPaperTrader.Persistence.Tests.TestHelpers;
 
 namespace WowPaperTrader.Persistence.Tests.IntegrationTests.QueryTests;
 
-public sealed class LowestPriceReadServiceTests(PostgreSqlIntegrationTestDbFixture db) : PostgreSqlIntegrationTestBase(db)
+public sealed class LowestPriceReadServiceTests(PostgreSqlIntegrationTestDbFixture db)
+    : MarketSnapshotIntegrationTestBase(db)
 {
     [Fact]
-    public async Task GetAsync_ShouldReturn_LowestUnitPrice_FromLatestSnapshot()
+    public async Task Given_ItemInTwoSnapshots_When_GettingLowestPrice_Then_ReturnsLatestStoredPriceAndFetchTime()
     {
-        //arrange
-        await using var arrangeDbContext = db.CreateDbContext();
-
-        var query = new LowestPriceReadService(arrangeDbContext);
+        // Given
+        await GivenUsCommodityMarketExistsAsync();
 
         const long copperOreItemId = 2770;
+        var olderObservationUtc = new DateTime(2026, 3, 12, 8, 0, 0, DateTimeKind.Utc);
+        var latestObservationUtc = new DateTime(2026, 3, 12, 9, 0, 0, DateTimeKind.Utc);
+        var latestFetchUtc = new DateTime(2026, 3, 12, 9, 17, 42, DateTimeKind.Utc);
 
-        var olderTime = new DateTime(2026, 3, 12, 8, 0, 0, DateTimeKind.Utc);
-        await CommodityAuctionSnapshotTestFactory.AddOlderSnapshotToDbAsync(arrangeDbContext, olderTime);
+        await SaveSnapshotAsync(
+            observedAtUtc: olderObservationUtc,
+            fetchedAtUtc: olderObservationUtc.AddMinutes(10),
+            aggregates:
+            [
+                new CommodityAggregate(
+                    ItemId: copperOreItemId,
+                    VariantKey: VariantKeys.Base,
+                    MinimumUnitPrice: 40,
+                    TotalQuantity: 15,
+                    ListingCount: 2)
+            ]);
 
-        var newerTime = new DateTime(2026, 3, 12, 9, 0, 0, DateTimeKind.Utc);
-        await CommodityAuctionSnapshotTestFactory.AddNewerSnapshotToDbAsync(arrangeDbContext, newerTime);
+        await SaveSnapshotAsync(
+            observedAtUtc: latestObservationUtc,
+            fetchedAtUtc: latestFetchUtc,
+            aggregates:
+            [
+                new CommodityAggregate(
+                    ItemId: copperOreItemId,
+                    VariantKey: VariantKeys.Base,
+                    MinimumUnitPrice: 80,
+                    TotalQuantity: 15,
+                    ListingCount: 2)
+            ]);
 
-        //act
-        var result = await query.GetAsync(copperOreItemId, CancellationToken.None);
+        // When
+        var result = await GetLowestPriceAsync(copperOreItemId);
 
-        //assert
-        await using var assertDbContext = db.CreateDbContext();
+        // Then
+        var expected = new LowestPriceResponse
+        {
+            ItemId = copperOreItemId,
+            UnitPrice = 80,
+            PriceTakenAtUtc = latestFetchUtc
+        };
+        result.Should().BeEquivalentTo(expected);
+    }
 
-        result.Should().NotBeNull();
-        result.ItemId.Should().Be(copperOreItemId);
-        result.UnitPrice.Should().Be(80);
-        result.PriceTakenAtUtc.Should().Be(newerTime);
+    [Fact]
+    public async Task Given_ItemOnlyInOlderSnapshot_When_GettingLowestPrice_Then_ReturnsNull()
+    {
+        // Given
+        await GivenUsCommodityMarketExistsAsync();
+
+        const long copperOreItemId = 2770;
+        const long silverleafItemId = 765;
+        var olderObservationUtc = new DateTime(2026, 3, 12, 8, 0, 0, DateTimeKind.Utc);
+        var latestObservationUtc = new DateTime(2026, 3, 12, 9, 0, 0, DateTimeKind.Utc);
+
+        await SaveSnapshotAsync(
+            observedAtUtc: olderObservationUtc,
+            fetchedAtUtc: olderObservationUtc.AddMinutes(10),
+            aggregates:
+            [
+                new CommodityAggregate(
+                    ItemId: copperOreItemId,
+                    VariantKey: VariantKeys.Base,
+                    MinimumUnitPrice: 40,
+                    TotalQuantity: 15,
+                    ListingCount: 2)
+            ]);
+
+        await SaveSnapshotAsync(
+            observedAtUtc: latestObservationUtc,
+            fetchedAtUtc: latestObservationUtc.AddMinutes(10),
+            aggregates:
+            [
+                new CommodityAggregate(
+                    ItemId: silverleafItemId,
+                    VariantKey: VariantKeys.Base,
+                    MinimumUnitPrice: 80,
+                    TotalQuantity: 15,
+                    ListingCount: 2)
+            ]);
+
+        // When
+        var result = await GetLowestPriceAsync(copperOreItemId);
+
+        // Then
+        result.Should().BeNull();
     }
 }

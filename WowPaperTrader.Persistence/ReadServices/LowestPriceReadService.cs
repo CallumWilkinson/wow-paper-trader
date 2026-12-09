@@ -1,6 +1,7 @@
 using Dapper;
 using Microsoft.EntityFrameworkCore;
 using WowPaperTrader.Application.Features.Read.LowestPrice;
+using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggregates;
 
 namespace WowPaperTrader.Persistence.ReadServices;
 
@@ -17,21 +18,25 @@ public sealed class LowestPriceReadService : ILowestPriceReadService
     {
         const string sql =
             """
+            WITH latest_snapshot AS (
+                SELECT snapshot."MarketId", snapshot."ObservedAtUtc", snapshot."FetchedAtUtc"
+                FROM public."MarketSnapshots" AS snapshot
+                INNER JOIN public."Markets" AS market ON market."Id" = snapshot."MarketId"
+                WHERE market."Region" = @Region
+                  AND market."MarketType" = @MarketType
+                ORDER BY snapshot."ObservedAtUtc" DESC
+                LIMIT 1
+            )
             SELECT
-                auction."ItemId",
-                MIN(auction."UnitPrice") AS "UnitPrice",
+                item_snapshot."ItemId",
+                item_snapshot."MinimumUnitPrice" AS "UnitPrice",
                 snapshot."FetchedAtUtc" AS "PriceTakenAtUtc"
-            FROM public."CommodityAuctionSnapshots" AS snapshot
-            INNER JOIN public."CommodityAuctions" AS auction
-                ON auction."CommodityAuctionSnapshotId" = snapshot."Id"
-            WHERE auction."ItemId" = @ItemId
-              AND snapshot."FetchedAtUtc" = (
-                  SELECT MAX(latest_snapshot."FetchedAtUtc")
-                  FROM public."CommodityAuctionSnapshots" AS latest_snapshot
-              )
-            GROUP BY
-                auction."ItemId",
-                snapshot."FetchedAtUtc";
+            FROM latest_snapshot AS snapshot
+            INNER JOIN public."ItemMarketSnapshots" AS item_snapshot
+                ON item_snapshot."MarketId" = snapshot."MarketId"
+               AND item_snapshot."ObservedAtUtc" = snapshot."ObservedAtUtc"
+            WHERE item_snapshot."ItemId" = @ItemId
+              AND item_snapshot."VariantKey" = @VariantKey;
             """;
 
         var connection = _dbContext.Database.GetDbConnection();
@@ -39,7 +44,13 @@ public sealed class LowestPriceReadService : ILowestPriceReadService
         return await connection.QuerySingleOrDefaultAsync<LowestPriceResponse>(
             new CommandDefinition(
                 sql,
-                new { ItemId = itemId },
+                new
+                {
+                    Region = "US",
+                    MarketType = (int)MarketType.Commodity,
+                    ItemId = itemId,
+                    VariantKey = VariantKeys.Base
+                },
                 cancellationToken: cancellationToken
             )
         );
