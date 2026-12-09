@@ -14,7 +14,13 @@ public sealed class LowestPriceReadService : ILowestPriceReadService
         _dbContext = dbContext;
     }
 
-    public async Task<LowestPriceResponse?> GetAsync(long itemId, CancellationToken cancellationToken)
+    public async Task<LowestPriceResponse?> GetAsync(
+        long itemId,
+        string region,
+        MarketType marketType,
+        long variantKey,
+        CancellationToken cancellationToken
+    )
     {
         const string sql =
             """
@@ -46,10 +52,10 @@ public sealed class LowestPriceReadService : ILowestPriceReadService
                 sql,
                 new
                 {
-                    Region = "US",
-                    MarketType = (int)MarketType.Commodity,
+                    Region = region,
+                    MarketType = (int)marketType,
                     ItemId = itemId,
-                    VariantKey = VariantKeys.Base
+                    VariantKey = variantKey
                 },
                 cancellationToken: cancellationToken
             )

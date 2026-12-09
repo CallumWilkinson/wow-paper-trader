@@ -48,7 +48,11 @@ public sealed class LowestPriceReadServiceTests(PostgreSqlIntegrationTestDbFixtu
             ]);
 
         // When
-        var result = await GetLowestPriceAsync(copperOreItemId);
+        var result = await GetLowestPriceAsync(
+            itemId: copperOreItemId,
+            region: "US",
+            marketType: MarketType.Commodity,
+            variantKey: VariantKeys.Base);
 
         // Then
         var expected = new LowestPriceResponse
@@ -98,7 +102,11 @@ public sealed class LowestPriceReadServiceTests(PostgreSqlIntegrationTestDbFixtu
             ]);
 
         // When
-        var result = await GetLowestPriceAsync(copperOreItemId);
+        var result = await GetLowestPriceAsync(
+            itemId: copperOreItemId,
+            region: "US",
+            marketType: MarketType.Commodity,
+            variantKey: VariantKeys.Base);
 
         // Then
         result.Should().BeNull();

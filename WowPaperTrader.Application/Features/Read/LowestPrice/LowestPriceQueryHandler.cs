@@ -1,4 +1,5 @@
 using WowPaperTrader.Application.Architecture;
+using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggregates;
 
 namespace WowPaperTrader.Application.Features.Read.LowestPrice;
 
@@ -13,7 +14,13 @@ public sealed class LowestPriceQueryHandler(ILowestPriceReadService readService)
                 "Invalid itemId"
             );
 
-        return await readService.GetAsync(query.ItemId, cancellationToken);
+        return await readService.GetAsync(
+            itemId: query.ItemId,
+            region: "US",
+            marketType: MarketType.Commodity,
+            variantKey: VariantKeys.Base,
+            cancellationToken: cancellationToken
+        );
     }
     
 }

@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using WowPaperTrader.Application.Features.Read.LowestPrice;
 using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot;
+using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggregates;
 using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggregates.AggregateResult;
 using WowPaperTrader.Application.Features.Write.UpdateItems;
 using WowPaperTrader.Persistence.ReadServices;
@@ -51,12 +52,21 @@ public abstract class MarketSnapshotIntegrationTestBase(PostgreSqlIntegrationTes
         return await readService.GetItemIdsWithoutMetadataAsync(CancellationToken.None);
     }
 
-    protected async Task<LowestPriceResponse?> GetLowestPriceAsync(long itemId)
+    protected async Task<LowestPriceResponse?> GetLowestPriceAsync(
+        long itemId,
+        string region,
+        MarketType marketType,
+        long variantKey)
     {
         await using var dbContext = Db.CreateDbContext();
         var readService = new LowestPriceReadService(dbContext);
 
-        return await readService.GetAsync(itemId, CancellationToken.None);
+        return await readService.GetAsync(
+            itemId: itemId,
+            region: region,
+            marketType: marketType,
+            variantKey: variantKey,
+            cancellationToken: CancellationToken.None);
     }
 
     protected async Task<long> CreateIngestionRunAsync()
