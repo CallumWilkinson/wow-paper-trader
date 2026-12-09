@@ -3,9 +3,9 @@ using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggre
 
 namespace WowPaperTrader.Application.Features.Read.LowestPrice;
 
-public sealed class LowestPriceQueryHandler(ILowestPriceReadService readService) : IQueryHandler<LowestPriceQuery, LowestPriceResponse>
+public sealed class LowestPriceQueryHandler(ILowestPriceReadService readService) : IQueryHandler<LowestPriceQuery, LowestPriceResponse?>
 {
-    public async Task<LowestPriceResponse> HandleAsync(LowestPriceQuery query, CancellationToken cancellationToken)
+    public async Task<LowestPriceResponse?> HandleAsync(LowestPriceQuery query, CancellationToken cancellationToken)
     {
         if (query.ItemId <= 0)
             throw new ArgumentOutOfRangeException
