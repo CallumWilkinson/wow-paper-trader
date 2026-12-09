@@ -36,6 +36,17 @@ public abstract class MarketSnapshotIntegrationTestBase(PostgreSqlIntegrationTes
         return await MarketSnapshotTestFactory.SaveAsync(dbContext, observedAtUtc, fetchedAtUtc, aggregates);
     }
 
+    protected async Task SaveSnapshotForMarketAsync(
+        Market market,
+        DateTime observedAtUtc,
+        DateTime fetchedAtUtc,
+        IReadOnlyList<CommodityAggregate> aggregates)
+    {
+        await using var dbContext = Db.CreateDbContext();
+
+        await MarketSnapshotTestFactory.SaveForMarketAsync(dbContext, market, observedAtUtc, fetchedAtUtc, aggregates);
+    }
+
     protected async Task SaveItemMetadataAsync(ItemMetadataRecord itemMetadata)
     {
         await using var dbContext = Db.CreateDbContext();
