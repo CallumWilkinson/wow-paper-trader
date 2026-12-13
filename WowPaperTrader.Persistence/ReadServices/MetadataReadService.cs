@@ -1,6 +1,7 @@
 using Dapper;
 using Microsoft.EntityFrameworkCore;
 using WowPaperTrader.Application.Features.Read.GetMetadata;
+using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggregates;
 
 namespace WowPaperTrader.Persistence.ReadServices;
 
@@ -13,34 +14,28 @@ public sealed class MetadataReadService : IMetadataReadService
         _dbContext = dbContext;
     }
 
-    public async Task<MetadataResponse?> GetAsync(long itemId, CancellationToken cancellationToken)
+    public async Task<MetadataResponse?> GetAsync(
+        long itemId,
+        string region,
+        MarketType marketType,
+        long variantKey,
+        CancellationToken cancellationToken)
     {
         const string sql =
             """
-            WITH "LatestSnapshot" AS
-            (
-                SELECT MAX(snapshot."FetchedAtUtc") AS "FetchedAtUtc"
-                FROM public."CommodityAuctionSnapshots" AS snapshot
-            ),
-            "LowestPriceForItem" AS
-            (
-                SELECT
-                    auction."ItemId",
-                    MIN(auction."UnitPrice") AS "UnitPrice"
-                FROM public."CommodityAuctions" AS auction
-                INNER JOIN public."CommodityAuctionSnapshots" AS snapshot
-                    ON snapshot."Id" = auction."CommodityAuctionSnapshotId"
-                WHERE auction."ItemId" = @ItemId
-                  AND snapshot."FetchedAtUtc" = (
-                      SELECT latest."FetchedAtUtc"
-                      FROM "LatestSnapshot" AS latest
-                  )
-                GROUP BY auction."ItemId"
+            WITH latest_snapshot AS (
+                SELECT snapshot."MarketId", snapshot."ObservedAtUtc", snapshot."FetchedAtUtc"
+                FROM public."MarketSnapshots" AS snapshot
+                INNER JOIN public."Markets" AS market ON market."Id" = snapshot."MarketId"
+                WHERE market."Region" = @Region
+                  AND market."MarketType" = @MarketType
+                ORDER BY snapshot."ObservedAtUtc" DESC
+                LIMIT 1
             )
             SELECT
-                price."ItemId",
-                price."UnitPrice",
-                latest."FetchedAtUtc" AS "PriceTakenAtUtc",
+                item_snapshot."ItemId",
+                item_snapshot."MinimumUnitPrice" AS "UnitPrice",
+                snapshot."FetchedAtUtc" AS "PriceTakenAtUtc",
 
                 meta."Id",
                 meta."ItemId",
@@ -67,16 +62,29 @@ public sealed class MetadataReadService : IMetadataReadService
                 meta."IsStackable",
                 meta."PurchaseQuantity",
                 meta."ImageUrl",
-                meta."LastFetchedUtc"
-            FROM "LowestPriceForItem" AS price
-            CROSS JOIN "LatestSnapshot" AS latest
+                meta."LastFetchedUtc" AS "MetadataLastFetchedUtc"
+            FROM latest_snapshot AS snapshot
+            INNER JOIN public."ItemMarketSnapshots" AS item_snapshot
+                ON item_snapshot."MarketId" = snapshot."MarketId"
+               AND item_snapshot."ObservedAtUtc" = snapshot."ObservedAtUtc"
             LEFT JOIN public."ItemMetaData" AS meta
-                ON meta."ItemId" = price."ItemId";
+                ON meta."ItemId" = item_snapshot."ItemId"
+            WHERE item_snapshot."ItemId" = @ItemId
+              AND item_snapshot."VariantKey" = @VariantKey;
             """;
 
         var connection = _dbContext.Database.GetDbConnection();
 
-        var command = new CommandDefinition(sql, new { itemId }, cancellationToken: cancellationToken);
+        var command = new CommandDefinition(
+            sql,
+            new
+            {
+                Region = region,
+                MarketType = (int)marketType,
+                ItemId = itemId,
+                VariantKey = variantKey
+            },
+            cancellationToken: cancellationToken);
 
         return await connection.QuerySingleOrDefaultAsync<MetadataResponse>(command);
     }

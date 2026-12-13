@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using WowPaperTrader.Application.Features.Read.GetMetadata;
 using WowPaperTrader.Application.Features.Read.LowestPrice;
 using WowPaperTrader.Application.Features.Read.MonthlyPriceQuantity;
 using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot;
@@ -72,6 +73,23 @@ public abstract class MarketSnapshotIntegrationTestBase(PostgreSqlIntegrationTes
     {
         await using var dbContext = Db.CreateDbContext();
         var readService = new LowestPriceReadService(dbContext);
+
+        return await readService.GetAsync(
+            itemId: itemId,
+            region: region,
+            marketType: marketType,
+            variantKey: variantKey,
+            cancellationToken: CancellationToken.None);
+    }
+
+    protected async Task<MetadataResponse?> GetMetadataAsync(
+        long itemId,
+        string region,
+        MarketType marketType,
+        long variantKey)
+    {
+        await using var dbContext = Db.CreateDbContext();
+        var readService = new MetadataReadService(dbContext);
 
         return await readService.GetAsync(
             itemId: itemId,
