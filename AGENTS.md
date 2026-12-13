@@ -187,6 +187,13 @@ For composite domain-specific comparisons that need custom assertions, use the n
 - Only implement custom assertions required by the tests. Reuse existing ones where suitable. Do not create a speculative generic assertion framework.
 - Verify signatures against the installed Awesome Assertions version and existing code. Do not mix FluentAssertions and Awesome Assertions namespaces or types in the same new assertion implementation.
 
+### Test project boundaries
+
+- Each test project tests the classes of its own layer. `WowPaperTrader.Persistence.Tests` tests Persistence classes only: repositories, read services and schema. `WowPaperTrader.Application.Tests` tests Application classes such as handlers and calculations.
+- Name each test class `<ClassUnderTest>Tests`, in a file with the same name, where the class under test lives in the layer that the test project covers. Schema and migration tests in `SchemaTests` and convention tests in `ConventionTests` are the only exceptions.
+- Never construct Application query or command handlers in `WowPaperTrader.Persistence.Tests`. Persistence tests call repositories and read services directly and pass the values a handler would decide, such as region, market type, variant key and date cutoffs, explicitly. Test handler behaviour in `WowPaperTrader.Application.Tests`.
+- `TestClassNamingConventionTests` in `WowPaperTrader.Persistence.Tests` enforces the naming rule. Do not weaken or bypass it to make a new test class pass; rename or move the test instead.
+
 ### Test bases, fixtures, factories and helpers
 
 Use the existing test infrastructure. Do not create a parallel fixture, new container configuration or database reset mechanism merely to support a new test.
