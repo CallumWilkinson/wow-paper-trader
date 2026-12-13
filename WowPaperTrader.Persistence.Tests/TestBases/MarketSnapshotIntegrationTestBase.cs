@@ -99,11 +99,23 @@ public abstract class MarketSnapshotIntegrationTestBase(PostgreSqlIntegrationTes
             cancellationToken: CancellationToken.None);
     }
 
-    protected async Task<MonthlyPriceQuantityResponse> GetPriceHistoryAsync(long itemId)
+    protected async Task<List<PriceQuantityResponse>> GetPriceHistoryAsync(
+        long itemId,
+        string region,
+        MarketType marketType,
+        long variantKey,
+        DateTime earliestFetchedAtUtc)
     {
         await using var dbContext = Db.CreateDbContext();
-        var handler = new MonthlyPriceQuantityQueryHandler(new MonthlyPriceQuantityReadService(dbContext));
-        return await handler.HandleAsync(new MonthlyPriceQuantityQuery(itemId), CancellationToken.None);
+        var readService = new MonthlyPriceQuantityReadService(dbContext);
+
+        return await readService.GetAsync(
+            itemId: itemId,
+            region: region,
+            marketType: marketType,
+            variantKey: variantKey,
+            earliestFetchedAtUtc: earliestFetchedAtUtc,
+            cancellationToken: CancellationToken.None);
     }
 
     protected async Task<long> CreateIngestionRunAsync()
