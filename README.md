@@ -17,7 +17,7 @@ The repository currently delivers the market-data foundation of the wider paper-
 - searches known commodities by name, ranking exact and prefix matches before other results
 - displays Blizzard item metadata, item media, and the lowest unit price from the latest stored snapshot
 - charts the lowest unit price and total quantity posted for each snapshot from the last 30 days
-- ingests the US WoW Retail commodity auction feed as an atomic snapshot
+- ingests the US WoW Retail commodity auction feed and stores per-item price and quantity aggregates for each hourly observation instead of raw listings
 - discovers auctioned item IDs without metadata and enriches them through Blizzard's item and media APIs
 - records ingestion lifecycle state and failure details
 - keeps write paths in EF Core and read-optimized queries in Dapper
@@ -69,7 +69,7 @@ Infrastructure -> Application
 | `WowPaperTrader.Persistence`       | EF Core context and migrations, write repositories, Dapper read services, and database helpers       |
 | `WowPaperTrader.Ingestor`          | One-shot auction and metadata ingestion modes intended to be run by an external scheduler            |
 | `WowPaperTrader.Persistence.Tests` | PostgreSQL repository, query, and schema integration tests                                           |
-| `WowPaperTrader.Application.Tests` | Application test project scaffold; it does not contain test cases yet                                |
+| `WowPaperTrader.Application.Tests` | Unit tests for application logic such as `MarketAggregator`                                          |
 | `WowPaperTrader.Frontend`          | React single-page application for search, item details, and market history                           |
 | `docker` and `compose*.yml`        | PostgreSQL roles, runtime services, migration job, and local/production image selection              |
 | `scripts`                          | Ingestor runner, deployment helpers, and maintenance utilities                                       |
@@ -81,9 +81,11 @@ Infrastructure -> Application
 1. The ingestor starts in `auctions` mode.
 2. `PostAuctionDataCommandHandler` creates an `IngestionRun`.
 3. Infrastructure obtains a Battle.net client-credentials token and calls Blizzard's US commodity auction endpoint.
-4. The response is mapped into application-owned snapshot records.
-5. `CommodityAuctionRepository` saves the snapshot and all auction rows in one PostgreSQL transaction.
-6. The run is marked `Finished`, `Failed`, or `Cancelled`.
+4. The response is validated: it must contain auctions, a UTC timestamp, and its source endpoint.
+5. `MarketAggregator` groups the listings by item and calculates each item's minimum unit price, total quantity, and listing count. Raw listings are not stored.
+6. The fetch time is rounded down to the hour to give the observation time. If the US commodity market already has a snapshot for that hour, the run finishes without writing a duplicate.
+7. `CommodityAuctionRepository` saves one `MarketSnapshots` row and one `ItemMarketSnapshots` row per item in a single PostgreSQL transaction.
+8. The run is marked `Finished`, `Failed`, or `Cancelled`.
 
 Each one-shot auction job has a 50-minute timeout and returns a process exit code so it can be supervised by Task Scheduler, cron, a container job, or another external scheduler. The repository does not run a permanent hourly background service.
 
@@ -91,7 +93,7 @@ Each one-shot auction job has a 50-minute timeout and returns a process exit cod
 
 The `metadata` ingestor mode runs independently of auction ingestion. It should be scheduled after an `auctions` run so that newly observed item IDs are available, then it:
 
-1. finds distinct auction item IDs missing from `ItemMetaData`
+1. finds distinct item IDs in `ItemMarketSnapshots` that are missing from `ItemMetaData`
 2. fetches item metadata and item media from Blizzard's `static-us` namespace
 3. skips and logs Blizzard 404 responses and per-item HTTP failures
 4. saves the successfully mapped metadata records through EF Core
@@ -100,18 +102,31 @@ The metadata job has its own three-hour timeout because it can make multiple Bli
 
 ### Read Path
 
-The React application calls the API through a shared Axios client. React Query manages search, selected-item, and price-history server state. API controllers validate inputs, dispatch query handlers, and use Dapper read services to shape results directly from PostgreSQL.
+The React application calls the API through a shared Axios client. React Query manages search, selected-item, and price-history server state. API controllers validate inputs and dispatch query handlers. Each handler decides which market to read (currently the US commodity market and the base item variant) and passes that to a Dapper read service, which shapes results directly from PostgreSQL.
+
+| Endpoint                                     | Reads from                                                                                                                   |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/items?itemName={name}`          | `ItemMetaData`                                                                                                               |
+| `GET /api/v1/items/{itemId}`                 | The latest `MarketSnapshots` row for the market, the item's `ItemMarketSnapshots` row in it, and `ItemMetaData` (left join) |
+| `GET /api/v1/items/{itemId}/auctions/lowest` | The latest `MarketSnapshots` row for the market and the item's `ItemMarketSnapshots` row in it                              |
+| `GET /api/v1/items/{itemId}/price-history`   | The item's `ItemMarketSnapshots` rows from the last 30 days, joined to `MarketSnapshots` for fetch times                    |
+
+Prices and quantities are read as stored. They are calculated once during ingestion, not on each request. If an item is missing from the latest snapshot, the item and lowest-price endpoints return `404` rather than an older price.
 
 ## Data Model
 
-| Table                       | Purpose                                                                                   |
-| --------------------------- | ----------------------------------------------------------------------------------------- |
-| `IngestionRuns`             | Tracks ingestion start, completion, status, and failure details                           |
-| `CommodityAuctionSnapshots` | Stores fetch time, source endpoint, and its ingestion run                                 |
-| `CommodityAuctions`         | Stores item ID, quantity, unit price, and time-left rows for a snapshot                   |
-| `ItemMetaData`              | Stores Blizzard item details, profession fields, vendor values, media URL, and fetch time |
+| Table                       | Key                                                | Purpose                                                                                                                      |
+| --------------------------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| `IngestionRuns`             | `Id`                                               | Tracks ingestion start, completion, status, and failure details                                                              |
+| `Markets`                   | `Id`                                               | One row per auction market. Seeded with the US commodity market (`Id = 1`)                                                   |
+| `MarketSnapshots`           | `(MarketId, ObservedAtUtc)`                        | One observation of a market per UTC hour, with the exact fetch time, source endpoint, and ingestion run                     |
+| `ItemMarketSnapshots`       | `(MarketId, ItemId, VariantKey, ObservedAtUtc)`    | One row per item per observation: minimum unit price, total quantity, and listing count. Base items use `VariantKey = 0`    |
+| `CurrentPriceLevels`        | `(MarketId, ItemId, VariantKey, UnitPrice)`        | Reserved for current price levels; the schema exists but ingestion does not write it yet                                     |
+| `ItemMetaData`              | `Id`                                               | Stores Blizzard item details, profession fields, vendor values, media URL, and fetch time                                    |
+| `CommodityAuctionSnapshots` | `Id`                                               | Legacy raw snapshots from before the aggregate model. No longer written or read                                              |
+| `CommodityAuctions`         | `Id`                                               | Legacy raw auction listings from before the aggregate model. No longer written or read                                       |
 
-The schema indexes snapshot timestamps and the auction `(ItemId, CommodityAuctionSnapshotId)` lookup used by the read queries.
+A market snapshot is identified by its market and observation hour rather than a single ID, so `ItemMarketSnapshots` references `MarketSnapshots` through `(MarketId, ObservedAtUtc)`. `ItemMarketSnapshots` also has nullable columns for further statistics (mean, percentiles, and outlier-filtered values) that ingestion does not calculate yet. `ItemMarketSnapshots.ObservedAtUtc` is indexed for time-based queries.
 
 ## API
 
@@ -258,7 +273,7 @@ Run the .NET test suite from the repository root:
 dotnet test .\WowPaperTrader.sln
 ```
 
-`WowPaperTrader.Persistence.Tests` starts a real PostgreSQL 18 container, creates the current EF Core model, and resets data between tests with Respawn. Docker must be running. The suite covers snapshot and metadata writes, latest-price queries, missing metadata IDs, search behavior, 30-day price/quantity history, and schema shape.
+`WowPaperTrader.Persistence.Tests` starts a real PostgreSQL 18 container, creates the current EF Core model, and resets data between tests with Respawn. Docker must be running. The suite covers aggregate snapshot and metadata writes, latest-price and item details queries, missing metadata IDs, search behavior, 30-day price/quantity history, and schema shape. `WowPaperTrader.Application.Tests` holds fast unit tests that need no database.
 
 The frontend has Jest and Testing Library configured but does not currently contain test files. Use the production build and linter as the available frontend checks:
 
@@ -332,11 +347,11 @@ The production deployment script is called by the backend pipeline described abo
 - authentication, user accounts, portfolios, and simulated trading are still roadmap items
 - ingestion is one-shot and depends on an external scheduler
 - old auction data is not deleted automatically; the history query only filters its response to 30 days
-- the existing manual retention script still uses legacy SQL Server syntax and must not be run against PostgreSQL
 - Blizzard HTTP calls do not have retry or backoff policies
 - metadata enrichment is sequential and capped by the job's three-hour timeout
 - `ItemMetaData.ItemId` does not currently have a unique database constraint
-- application-layer and frontend test coverage have not been added yet
+- application-layer test coverage is limited and frontend tests have not been added yet
+- the legacy `CommodityAuctionSnapshots` and `CommodityAuctions` tables are kept but no longer used, and their history has not yet been backfilled into the aggregate tables
 
 ## Disclaimer
 
