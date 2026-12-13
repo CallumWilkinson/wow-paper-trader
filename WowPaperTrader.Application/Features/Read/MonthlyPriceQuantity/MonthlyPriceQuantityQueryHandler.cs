@@ -14,12 +14,18 @@ public sealed class MonthlyPriceQuantityQueryHandler(IMonthlyPriceQuantityReadSe
 
         var earliestFetchedAtUtc = DateTime.UtcNow.AddDays(-30);
 
-        return await readService.GetAsync(
+        var priceQuantityResponses = await readService.GetAsync(
             itemId: query.ItemId,
             region: "US",
             marketType: MarketType.Commodity,
             variantKey: VariantKeys.Base,
             earliestFetchedAtUtc: earliestFetchedAtUtc,
             cancellationToken: cancellationToken);
+
+        return new MonthlyPriceQuantityResponse
+        {
+            ItemId = query.ItemId,
+            PriceQuantityResponses = priceQuantityResponses
+        };
     }
 }

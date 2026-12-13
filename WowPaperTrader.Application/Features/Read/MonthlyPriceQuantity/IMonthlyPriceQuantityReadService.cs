@@ -4,7 +4,7 @@ namespace WowPaperTrader.Application.Features.Read.MonthlyPriceQuantity;
 
 public interface IMonthlyPriceQuantityReadService
 {
-    Task<MonthlyPriceQuantityResponse> GetAsync(
+    Task<List<PriceQuantityResponse>> GetAsync(
         long itemId,
         string region,
         MarketType marketType,

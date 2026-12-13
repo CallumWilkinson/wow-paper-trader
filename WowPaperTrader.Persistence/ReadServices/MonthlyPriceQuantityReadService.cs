@@ -7,7 +7,7 @@ namespace WowPaperTrader.Persistence.ReadServices;
 
 public class MonthlyPriceQuantityReadService(ApplicationDbContext dbContext) : IMonthlyPriceQuantityReadService
 {
-    public async Task<MonthlyPriceQuantityResponse> GetAsync(
+    public async Task<List<PriceQuantityResponse>> GetAsync(
         long itemId,
         string region,
         MarketType marketType,
@@ -48,10 +48,6 @@ public class MonthlyPriceQuantityReadService(ApplicationDbContext dbContext) : I
             cancellationToken: cancellationToken);
         var history = (await connection.QueryAsync<PriceQuantityResponse>(command)).ToList();
 
-        return new MonthlyPriceQuantityResponse
-        {
-            ItemId = itemId,
-            PriceQuantityResponses = history
-        };
+        return history;
     }
 }
