@@ -1,4 +1,4 @@
-using FluentAssertions;
+using AwesomeAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using WowPaperTrader.Application.Features.Read.ItemSearch;
 using WowPaperTrader.Persistence.ReadServices;
