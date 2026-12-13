@@ -4,7 +4,6 @@ export interface MonthlyPriceQuantityResponse {
 }
 
 export interface PriceQuantityResponse {
-  commodityAuctionSnapshotId: number | null;
   fetchedAtUtc: string | null;
   lowestUnitPrice: number | null;
   totalQuantityPosted: number | null;

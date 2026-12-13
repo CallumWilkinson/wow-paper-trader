@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using WowPaperTrader.Application.Features.Read.LowestPrice;
+using WowPaperTrader.Application.Features.Read.MonthlyPriceQuantity;
 using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot;
 using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggregates;
 using WowPaperTrader.Application.Features.Write.AuctionHouseSnapshot.MarketAggregates.AggregateResult;
@@ -78,6 +79,13 @@ public abstract class MarketSnapshotIntegrationTestBase(PostgreSqlIntegrationTes
             marketType: marketType,
             variantKey: variantKey,
             cancellationToken: CancellationToken.None);
+    }
+
+    protected async Task<MonthlyPriceQuantityResponse> GetPriceHistoryAsync(long itemId)
+    {
+        await using var dbContext = Db.CreateDbContext();
+        var handler = new MonthlyPriceQuantityQueryHandler(new MonthlyPriceQuantityReadService(dbContext));
+        return await handler.HandleAsync(new MonthlyPriceQuantityQuery(itemId), CancellationToken.None);
     }
 
     protected async Task<long> CreateIngestionRunAsync()

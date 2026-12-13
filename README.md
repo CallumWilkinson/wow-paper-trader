@@ -135,7 +135,6 @@ Example price-history response:
   "itemId": 2770,
   "priceQuantityResponses": [
     {
-      "commodityAuctionSnapshotId": 42,
       "fetchedAtUtc": "2026-08-16T03:00:00Z",
       "lowestUnitPrice": 72500,
       "totalQuantityPosted": 18420

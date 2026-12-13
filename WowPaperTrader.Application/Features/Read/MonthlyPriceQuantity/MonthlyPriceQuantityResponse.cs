@@ -9,8 +9,6 @@ public class MonthlyPriceQuantityResponse
 
 public sealed class PriceQuantityResponse
 {
-    public long CommodityAuctionSnapshotId { get; init; }
-    
     public DateTime FetchedAtUtc { get; init; }
     
     public long LowestUnitPrice { get; init; }
