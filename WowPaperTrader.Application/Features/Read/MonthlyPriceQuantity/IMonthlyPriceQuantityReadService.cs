@@ -9,5 +9,6 @@ public interface IMonthlyPriceQuantityReadService
         string region,
         MarketType marketType,
         long variantKey,
+        DateTime earliestFetchedAtUtc,
         CancellationToken cancellationToken);
 }

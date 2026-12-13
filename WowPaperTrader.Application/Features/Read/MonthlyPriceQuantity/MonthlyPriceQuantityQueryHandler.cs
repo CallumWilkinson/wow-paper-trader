@@ -11,12 +11,15 @@ public sealed class MonthlyPriceQuantityQueryHandler(IMonthlyPriceQuantityReadSe
             throw new ArgumentOutOfRangeException(
                 nameof(query.ItemId),
                 "Invalid itemId");
-        
+
+        var earliestFetchedAtUtc = DateTime.UtcNow.AddDays(-30);
+
         return await readService.GetAsync(
             itemId: query.ItemId,
             region: "US",
             marketType: MarketType.Commodity,
             variantKey: VariantKeys.Base,
+            earliestFetchedAtUtc: earliestFetchedAtUtc,
             cancellationToken: cancellationToken);
     }
 }

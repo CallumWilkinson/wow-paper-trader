@@ -12,6 +12,7 @@ public class MonthlyPriceQuantityReadService(ApplicationDbContext dbContext) : I
         string region,
         MarketType marketType,
         long variantKey,
+        DateTime earliestFetchedAtUtc,
         CancellationToken cancellationToken)
     {
         const string sql =
@@ -29,7 +30,7 @@ public class MonthlyPriceQuantityReadService(ApplicationDbContext dbContext) : I
               AND item_snapshot."VariantKey" = @VariantKey
               AND market."Region" = @Region
               AND market."MarketType" = @MarketType
-              AND snapshot."FetchedAtUtc" >= CURRENT_TIMESTAMP - INTERVAL '30 days'
+              AND snapshot."FetchedAtUtc" >= @EarliestFetchedAtUtc
             ORDER BY snapshot."FetchedAtUtc" ASC;
             """;
 
@@ -41,7 +42,8 @@ public class MonthlyPriceQuantityReadService(ApplicationDbContext dbContext) : I
                 ItemId = itemId,
                 Region = region,
                 MarketType = (int)marketType,
-                VariantKey = variantKey
+                VariantKey = variantKey,
+                EarliestFetchedAtUtc = earliestFetchedAtUtc
             },
             cancellationToken: cancellationToken);
         var history = (await connection.QueryAsync<PriceQuantityResponse>(command)).ToList();
