@@ -11,7 +11,7 @@ services:
     image: wow-paper-trader-api:latest
     build:
       context: .
-      dockerfile: WowPaperTrader.Migrator/Dockerfile
+      dockerfile: WowPaperTrader.Api/Dockerfile
       
   ingestor:
     image: wow-paper-trader-ingestor:latest
