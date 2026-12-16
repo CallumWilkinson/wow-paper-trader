@@ -1,0 +1,13 @@
+{$CADDY_SITE_ADDRESS:http://localhost} {
+    
+    route {
+        @notReadOnly {
+            not method GET HEAD OPTIONS
+        }
+
+        header @notReadOnly Allow "GET, HEAD, OPTIONS"
+        respond @notReadOnly "Method Not Allowed" 405
+
+        reverse_proxy api:8080
+    }
+}

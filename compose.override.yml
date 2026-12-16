@@ -22,3 +22,7 @@ services:
   postgres:
     ports:
       - "5432:5432"
+
+  caddy:
+    volumes:
+      - ./Caddyfile.dev:/etc/caddy/Caddyfile:ro
