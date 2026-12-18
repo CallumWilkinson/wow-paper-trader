@@ -1,23 +1,36 @@
 name: wow-paper-trader-dev
 
+# Dev only. Production runs compose.yml + compose.production.yml and never reads this file.
+# Locally, the jobs-profile services are enabled so that plain `docker compose build`
+# rebuilds every image and `docker compose up` applies migrations before the API
+# and ingestor start.
+
 services:
   api:
     image: wow-paper-trader-api:latest
     build:
       context: .
       dockerfile: WowPaperTrader.Api/Dockerfile
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
       
   migrator:
     image: wow-paper-trader-api:latest
     build:
       context: .
       dockerfile: WowPaperTrader.Api/Dockerfile
+    profiles: !reset []
       
   ingestor:
     image: wow-paper-trader-ingestor:latest
     build:
       context: .
       dockerfile: WowPaperTrader.Ingestor/Dockerfile
+    profiles: !reset []
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
     
   postgres:
     ports:
