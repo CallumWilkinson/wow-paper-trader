@@ -338,7 +338,7 @@ The base `compose.yml` defines PostgreSQL, an EF Core migration job, the API, a 
 
 `compose.override.yml` selects locally built images, while `compose.production.yml` selects versioned images from GHCR. The API image also contains an EF Core migrations bundle used by the `migrator` service. Caddy exposes the API and rejects methods other than `GET`, `HEAD`, and `OPTIONS`.
 
-The production deployment script is called by the backend pipeline described above. Ingestion scheduling remains an external operational responsibility; `scripts/run-ingestor.ps1` is the Windows/Docker wrapper supplied for separate `auctions` and `metadata` scheduled runs.
+The production deployment script is called by the backend pipeline described above. Ingestion scheduling remains an external operational responsibility. In production, systemd timers on the VPS start the one-shot `auctions` and `metadata` jobs; those timers are not part of this repository.
 
 ## Current Limitations
 

@@ -55,7 +55,7 @@ The local checkout is the source of truth. Inspect project references, package m
 | `WowPaperTrader.Application.Tests` | Application behaviour and calculation tests. |
 | `WowPaperTrader.Persistence.Tests` | Real PostgreSQL repository, read service and schema integration tests. |
 | `WowPaperTrader.Frontend` | React/TypeScript/Vite frontend. |
-| `docker/`, `compose*.yml`, `scripts/`, `.github/workflows/` | Local containers, database roles, migrations, ingestion scheduling, CI/CD and deployment. |
+| `docker/`, `compose*.yml`, `scripts/`, `.github/workflows/` | Local containers, database roles, migrations, CI/CD and deployment. |
 
 Use the existing stack: C# 14 / .NET 10, ASP.NET Core, EF Core, Npgsql, PostgreSQL 18, Dapper, xUnit, Awesome Assertions, Testcontainers and Respawn. The frontend uses React, TypeScript, Vite, Material UI, TanStack React Query, Axios and Recharts. Use actual checked-in package versions, not assumed latest versions. Do not add or upgrade packages without a clear requirement and approval when the dependency change is material.
 
