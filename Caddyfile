@@ -1,5 +1,6 @@
 {$CADDY_SITE_ADDRESS:http://localhost} {
-    tls /etc/caddy/certs/api-origin.pem /etc/caddy/certs/api-origin-key.pem
+    # Set to a tls directive in compose.production.yml. Empty locally, so dev serves plain HTTP.
+    {$CADDY_TLS}
     
     route {
         @notReadOnly {
