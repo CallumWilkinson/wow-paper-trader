@@ -1,0 +1,27 @@
+# Dependabot security updates must also be enabled in
+# Settings > Advanced Security for these entries to open PRs.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/WowPaperTrader.Frontend"
+    schedule:
+      interval: "weekly"
+    # 0 turns off routine version update PRs, leaving security updates only.
+    open-pull-requests-limit: 0
+    groups:
+      frontend-security:
+        applies-to: security-updates
+        patterns:
+          - "*"
+
+  - package-ecosystem: "nuget"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    # 0 turns off routine version update PRs, leaving security updates only.
+    open-pull-requests-limit: 0
+    groups:
+      backend-security:
+        applies-to: security-updates
+        patterns:
+          - "*"

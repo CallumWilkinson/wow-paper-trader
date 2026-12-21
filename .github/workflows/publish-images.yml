@@ -4,12 +4,21 @@ on:
   push:
     branches:
       - main
+    # Frontend-only changes deploy through deploy-frontend.yml instead.
+    paths-ignore:
+      - "WowPaperTrader.Frontend/**"
 
   pull_request:
     branches:
       - main
 
   workflow_dispatch:
+
+  # Monthly rebuild of main on fresh .NET base images, then redeploy.
+  # 16:17 UTC on the 1st (3:17 AM AEDT / 2:17 AM AEST on the 2nd).
+  # GitHub disables this after 60 days without repository activity.
+  schedule:
+    - cron: "17 16 1 * *"
 
 permissions:
   contents: read
@@ -82,6 +91,7 @@ jobs:
         with:
           context: .
           file: ./WowPaperTrader.Api/Dockerfile
+          pull: true
           push: true
           tags: |
             ${{ env.API_IMAGE }}:latest
@@ -95,6 +105,7 @@ jobs:
         with:
           context: .
           file: ./WowPaperTrader.Ingestor/Dockerfile
+          pull: true
           push: true
           tags: |
             ${{ env.INGESTOR_IMAGE }}:latest
