@@ -4,9 +4,8 @@ on:
   pull_request:
     branches:
       - main
-    paths:
-      - "WowPaperTrader.Frontend/**"
-      - ".github/workflows/frontend-ci.yml"
+    # No paths filter: a required check skipped by a filter stays "Pending"
+    # and blocks the PR, so this runs on every PR to main.
 
   workflow_dispatch:
 
